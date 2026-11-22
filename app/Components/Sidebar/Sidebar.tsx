@@ -94,7 +94,7 @@ const SidebarContent = ({ onLogout, onItemClick, userName, userRole }: SidebarCo
       {/* Logo */}
       <div className="flex h-[156px] shrink-0 items-start justify-center border-b border-[#1c1c1c] pt-[56px]">
         <Link href="/admin/dashboard" onClick={onItemClick} className="block">
-          <Image src={logo} alt="MoveitZ X" priority className="h-[62px] w-auto object-contain" />
+          <Image src={logo} alt="MoveitZ X" priority className="h-[100px] w-auto object-contain" />
         </Link>
       </div>
 

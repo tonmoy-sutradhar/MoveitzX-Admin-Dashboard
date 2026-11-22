@@ -3,6 +3,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Jura } from "next/font/google";
 import type { IconType } from "react-icons";
 import {
   FiCamera,
@@ -18,6 +19,11 @@ import {
   FiUser,
 } from "react-icons/fi";
 // import { disconnectSocket } from "@/lib/socket";
+
+const jura = Jura({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
 
 // ─── Types ───
 type Tab = "profile" | "password" | "support" | "legal" | "privacy";
@@ -35,7 +41,7 @@ interface ProfileData {
 // ─── Static data (replace with API data) ───
 const initialProfile: ProfileData = {
   name: "Admin User",
-  email: "admin@valettrash.com",
+  email: "admin@moveitzx.com",
   phone: "(512) 555-0100",
   role: "System Administrator",
   status: "Active",
@@ -59,19 +65,19 @@ const passwordRules: { label: string; test: (v: string) => boolean }[] = [
   { label: "At least one special character", test: (v) => /[^A-Za-z0-9]/.test(v) },
 ];
 
-// ─── Styles ───
-const cardClass = "rounded-[16px] border border-[#dcdcdc] bg-white";
-const titleClass = "m-0 text-[16px] font-bold leading-[20px] text-[#1a1a1a]";
-const labelClass = "block text-[11px] font-bold leading-[14px] text-[#666]";
+// ─── Styles (MoveitzX dark + bronze) ───
+const cardClass = "rounded-[14px] border border-[#2c2c2c] bg-[#1b1b1b]";
+const titleClass = "m-0 text-[16px] font-semibold leading-[20px] text-[#d9d9d9]";
+const labelClass = "block text-[11px] font-medium leading-[14px] text-[#8a8a8a]";
 const inputClass =
-  "mt-[5px] block h-[36px] w-full rounded-[8px] border border-[#dcdcdc] bg-white px-[11px] text-[13px] text-[#1a1a1a] outline-none transition placeholder:text-[#999] focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20 read-only:cursor-not-allowed read-only:bg-[#f1f1f1]";
+  "mt-[5px] block h-[36px] w-full rounded-[8px] border border-[#2a2a2a] bg-[#121212] px-[11px] text-[13px] text-white outline-none transition placeholder:text-[#5a5a5a] focus:border-[#d6a06f]/60 read-only:cursor-not-allowed read-only:bg-[#161616] read-only:text-[#8a8a8a]";
 const outlineBtn =
-  "flex h-[30px] cursor-pointer items-center justify-center gap-[7px] rounded-[8px] border border-[#dcdcdc] bg-white px-[15px] text-[12px] font-bold text-[#1a1a1a] transition-colors hover:bg-[#f4f4f4]";
+  "flex h-[30px] cursor-pointer items-center justify-center gap-[7px] rounded-[8px] border border-[#2a2a2e] bg-[#1f1f23] px-[15px] text-[12px] font-medium text-[#b8b8b8] transition-colors hover:text-white";
 const primaryBtn =
-  "flex h-[30px] cursor-pointer items-center justify-center gap-[7px] rounded-[8px] border-none bg-[#2b7fff] px-[15px] text-[12px] font-bold text-white transition-colors hover:bg-[#1f6fee] disabled:cursor-not-allowed disabled:opacity-60";
+  "flex h-[30px] cursor-pointer items-center justify-center gap-[7px] rounded-[8px] border-none bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] px-[15px] text-[12px] font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60";
 
 const ActiveBadge = ({ text }: { text: string }) => (
-  <span className="inline-flex h-[18px] items-center rounded-full bg-[#dcfce7] px-[9px] text-[11px] font-bold text-[#16a34a]">
+  <span className="inline-flex h-[18px] items-center rounded-full border border-[#d6a06f]/40 bg-[#2a2218] px-[9px] text-[11px] font-medium text-[#d6a06f]">
     {text}
   </span>
 );
@@ -79,7 +85,7 @@ const ActiveBadge = ({ text }: { text: string }) => (
 // ─── Avatar ───
 const Avatar = ({ size, photo }: { size: number; photo: string | null }) => (
   <span
-    className="flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#eef3ff] text-[#2b7fff]"
+    className="flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#d6a06f]/60 bg-[#2a2218] text-[#d6a06f]"
     style={{ width: size, height: size }}
   >
     {photo ? (
@@ -101,9 +107,9 @@ const Info = ({
   children: React.ReactNode;
   border?: boolean;
 }) => (
-  <div className={`py-[10px] ${border ? "border-b border-[#e5e5e5]" : ""}`}>
-    <p className="m-0 text-[11px] leading-[14px] text-[#777]">{label}</p>
-    <div className="mt-[2px] text-[14px] leading-[20px] text-[#1a1a1a]">{children}</div>
+  <div className={`py-[10px] ${border ? "border-b border-[#2a2a2a]" : ""}`}>
+    <p className="m-0 text-[11px] leading-[14px] text-[#6a6a6a]">{label}</p>
+    <div className="mt-[2px] text-[14px] leading-[20px] text-white">{children}</div>
   </div>
 );
 
@@ -133,7 +139,7 @@ const PasswordField = ({ id, label, value, onChange }: PasswordFieldProps) => {
         <button
           type="button"
           onClick={() => setShow((p) => !p)}
-          className="absolute right-[12px] top-1/2 mt-[2px] -translate-y-1/2 cursor-pointer border-none bg-transparent p-0 text-[11px] font-bold text-[#2b7fff]"
+          className="absolute right-[12px] top-1/2 mt-[2px] -translate-y-1/2 cursor-pointer border-none bg-transparent p-0 text-[11px] font-medium text-[#d6a06f]"
         >
           {show ? "Hide" : "Show"}
         </button>
@@ -222,7 +228,7 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
               required
               className={inputClass}
             />
-            <p className="m-0 mt-[5px] text-[10px] leading-[13px] text-[#777]">
+            <p className="m-0 mt-[5px] text-[10px] leading-[13px] text-[#6a6a6a]">
               Changing your phone requires verification.
             </p>
           </div>
@@ -237,7 +243,7 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
               required
               className={inputClass}
             />
-            <p className="m-0 mt-[5px] text-[10px] leading-[13px] text-[#777]">
+            <p className="m-0 mt-[5px] text-[10px] leading-[13px] text-[#6a6a6a]">
               We will send a verification code to this email.
             </p>
           </div>
@@ -248,7 +254,7 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
           </div>
         </div>
 
-        <p className="m-0 mt-[12px] flex items-center gap-[6px] text-[10px] text-[#2b7fff]">
+        <p className="m-0 mt-[12px] flex items-center gap-[6px] text-[10px] text-[#d6a06f]">
           <FiInfo size={12} />
           Flow: Edit → Enter new information → Verification → Updated
         </p>
@@ -272,8 +278,8 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
         <div className="flex items-center gap-[16px]">
           <Avatar size={66} photo={photo} />
           <div>
-            <h2 className="m-0 text-[20px] font-bold leading-[24px] text-[#1a1a1a]">{profile.name}</h2>
-            <p className="m-0 mt-[2px] text-[12px] leading-[16px] text-[#777]">{profile.role}</p>
+            <h2 className="m-0 text-[20px] font-semibold leading-[24px] text-white">{profile.name}</h2>
+            <p className="m-0 mt-[2px] text-[12px] leading-[16px] text-[#8a8a8a]">{profile.role}</p>
             <div className="mt-[4px]">
               <ActiveBadge text={profile.status} />
             </div>
@@ -307,7 +313,7 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
           <Info label="Last login" border={false}>{profile.lastLogin}</Info>
         </div>
 
-        <div className="mt-[2px] border-t border-[#e5e5e5]">
+        <div className="mt-[2px] border-t border-[#2a2a2a]">
           <Info label="Account created" border={false}>{profile.created}</Info>
         </div>
       </div>
@@ -358,17 +364,17 @@ const PasswordPanel = () => {
         <PasswordField id="confirm" label="Confirm new password" value={confirm} onChange={setConfirm} />
       </div>
 
-      <div className="mt-[11px] rounded-[10px] bg-[#f4f4f4] px-[11px] pb-[10px] pt-[10px]">
-        <p className="m-0 text-[12px] font-bold leading-[16px] text-[#1a1a1a]">Password requirements</p>
+      <div className="mt-[11px] rounded-[10px] border border-[#2a2a2a] bg-[#121212] px-[11px] pb-[10px] pt-[10px]">
+        <p className="m-0 text-[12px] font-medium leading-[16px] text-[#d9d9d9]">Password requirements</p>
         <ul className="m-0 mt-[4px] flex list-none flex-col gap-[5px] p-0">
           {passwordRules.map((r) => {
             const ok = r.test(next);
             return (
-              <li key={r.label} className="flex items-center gap-[8px] text-[11px] leading-[14px] text-[#777]">
+              <li key={r.label} className="flex items-center gap-[8px] text-[11px] leading-[14px] text-[#8a8a8a]">
                 {ok ? (
-                  <FiCheck size={13} className="text-[#16a34a]" />
+                  <FiCheck size={13} className="text-[#d6a06f]" />
                 ) : (
-                  <span className="block h-[10px] w-[10px] rounded-full border border-[#c4c4c4]" />
+                  <span className="block h-[10px] w-[10px] rounded-full border border-[#3a3a3a]" />
                 )}
                 {r.label}
               </li>
@@ -377,7 +383,7 @@ const PasswordPanel = () => {
         </ul>
       </div>
 
-      {error && <p className="m-0 mt-[10px] text-[12px] text-red-500">{error}</p>}
+      {error && <p className="m-0 mt-[10px] text-[12px] text-[#e5675d]">{error}</p>}
 
       <div className="mt-[11px] flex justify-end gap-[10px]">
         <button type="button" onClick={reset} className={outlineBtn}>
@@ -393,13 +399,13 @@ const PasswordPanel = () => {
 
 // ─── Support & Help ───
 const supportItems = [
-  { title: "Email Support", value: "support@valettrash.com", icon: FiMail },
-  { title: "Contact Technical Team", value: "tech@valettrash.com", icon: FiUser },
+  { title: "Email Support", value: "support@moveitzx.com", icon: FiMail },
+  { title: "Contact Technical Team", value: "tech@moveitzx.com", icon: FiUser },
 ];
 
 const SupportPanel = () => (
   <div className={`${cardClass} px-[20px] pb-[20px] pt-[20px]`}>
-    <h2 className="m-0 text-[17px] font-bold leading-[22px] text-[#1a1a1a]">Contact support</h2>
+    <h2 className="m-0 text-[17px] font-semibold leading-[22px] text-[#d9d9d9]">Contact support</h2>
 
     <div className="mt-[11px] flex flex-col gap-[14px]">
       {supportItems.map((s) => {
@@ -408,14 +414,14 @@ const SupportPanel = () => (
           <a
             key={s.title}
             href={`mailto:${s.value}`}
-            className="flex items-center gap-[11px] rounded-[10px] border border-[#dcdcdc] bg-white px-[10px] py-[10px] no-underline transition-colors hover:bg-[#fafafa]"
+            className="flex items-center gap-[11px] rounded-[10px] border border-[#2c2c2c] bg-[#121212] px-[10px] py-[10px] no-underline transition-colors hover:border-[#d6a06f]/40 hover:bg-[#161616]"
           >
-            <span className="flex h-[35px] w-[35px] shrink-0 items-center justify-center rounded-full bg-[#eef3ff] text-[#2b7fff]">
+            <span className="flex h-[35px] w-[35px] shrink-0 items-center justify-center rounded-full border border-[#d6a06f]/40 bg-[#2a2218] text-[#d6a06f]">
               <Icon size={16} />
             </span>
             <span>
-              <span className="block text-[13px] font-bold leading-[17px] text-[#1a1a1a]">{s.title}</span>
-              <span className="block text-[12px] leading-[16px] text-[#777]">{s.value}</span>
+              <span className="block text-[13px] font-medium leading-[17px] text-white">{s.title}</span>
+              <span className="block text-[12px] leading-[16px] text-[#8a8a8a]">{s.value}</span>
             </span>
           </a>
         );
@@ -426,20 +432,20 @@ const SupportPanel = () => (
 
 // ─── Legal & Information ───
 const legalLinks = [
-  { title: "Terms of Service", desc: "Rules for using the admin dashboard." },
-  { title: "Data Processing", desc: "How tenant and driver data is handled." },
-  { title: "App Version", desc: "Junk Removal Admin v1.0.0" },
+  { title: "Terms of Service", desc: "Rules for using the MoveitzX admin dashboard." },
+  { title: "Data Processing", desc: "How user and content data is handled." },
+  { title: "App Version", desc: "MoveitzX Admin v1.0.0" },
 ];
 
 const LegalPanel = () => (
   <div className={`${cardClass} px-[20px] pb-[20px] pt-[20px]`}>
-    <h2 className="m-0 text-[17px] font-bold leading-[22px] text-[#1a1a1a]">Legal & Information</h2>
+    <h2 className="m-0 text-[17px] font-semibold leading-[22px] text-[#d9d9d9]">Legal & Information</h2>
 
     <div className="mt-[11px] flex flex-col gap-[14px]">
       {legalLinks.map((l) => (
-        <div key={l.title} className="rounded-[10px] border border-[#dcdcdc] bg-white px-[12px] py-[10px]">
-          <p className="m-0 text-[13px] font-bold leading-[17px] text-[#1a1a1a]">{l.title}</p>
-          <p className="m-0 text-[12px] leading-[16px] text-[#777]">{l.desc}</p>
+        <div key={l.title} className="rounded-[10px] border border-[#2c2c2c] bg-[#121212] px-[12px] py-[10px]">
+          <p className="m-0 text-[13px] font-medium leading-[17px] text-white">{l.title}</p>
+          <p className="m-0 text-[12px] leading-[16px] text-[#8a8a8a]">{l.desc}</p>
         </div>
       ))}
     </div>
@@ -450,15 +456,15 @@ const LegalPanel = () => (
 const privacySections = [
   {
     title: "Information we collect",
-    body: "We collect account details such as name, email and phone number, plus service data like pickup schedules, payments and issue reports.",
+    body: "We collect account details such as name, email and phone number, plus usage data like API requests, wallet activity and system logs.",
   },
   {
     title: "How we use it",
-    body: "Your information is used to run pickups, notify drivers and tenants, process payments and improve the service.",
+    body: "Your information is used to operate the admin dashboard, manage users, process billing and improve the MoveitzX platform.",
   },
   {
     title: "Data sharing",
-    body: "We never sell personal data. Information is shared only with the people and providers needed to complete a service.",
+    body: "We never sell personal data. Information is shared only with the people and providers needed to run the service.",
   },
   {
     title: "Your rights",
@@ -468,14 +474,14 @@ const privacySections = [
 
 const PrivacyPanel = () => (
   <div className={`${cardClass} px-[20px] pb-[20px] pt-[20px]`}>
-    <h2 className="m-0 text-[17px] font-bold leading-[22px] text-[#1a1a1a]">Privacy Policy</h2>
-    <p className="m-0 mt-[2px] text-[11px] text-[#777]">Last updated: Jan 12, 2026</p>
+    <h2 className="m-0 text-[17px] font-semibold leading-[22px] text-[#d9d9d9]">Privacy Policy</h2>
+    <p className="m-0 mt-[2px] text-[11px] text-[#6a6a6a]">Last updated: Jan 12, 2026</p>
 
     <div className="mt-[12px] flex flex-col gap-[16px]">
       {privacySections.map((s) => (
         <div key={s.title}>
-          <p className="m-0 text-[13px] font-bold leading-[17px] text-[#1a1a1a]">{s.title}</p>
-          <p className="m-0 mt-[2px] text-[12px] leading-[18px] text-[#666]">{s.body}</p>
+          <p className="m-0 text-[13px] font-medium leading-[17px] text-white">{s.title}</p>
+          <p className="m-0 mt-[2px] text-[12px] leading-[18px] text-[#8a8a8a]">{s.body}</p>
         </div>
       ))}
     </div>
@@ -510,7 +516,9 @@ const Page = () => {
   };
 
   return (
-    <div className="grid grid-cols-1 items-start gap-[20px] p-[22px] font-sans lg:grid-cols-[246px_minmax(0,1fr)]">
+    <div
+      className={`${jura.className} grid min-h-screen grid-cols-1 items-start gap-[20px] bg-[#101010] p-[22px] lg:grid-cols-[246px_minmax(0,1fr)]`}
+    >
       {/* ── Left nav ── */}
       <aside className={`${cardClass} px-[10px] py-[10px]`}>
         <nav className="flex flex-col gap-[3px]">
@@ -525,8 +533,8 @@ const Page = () => {
                 aria-current={active ? "page" : undefined}
                 className={`flex h-[35px] w-full cursor-pointer items-center gap-[11px] rounded-[8px] border-none px-[11px] text-left text-[12.5px] transition-colors ${
                   active
-                    ? "bg-[#eef3ff] font-bold text-[#2b7fff]"
-                    : "bg-transparent font-normal text-[#1a1a1a] hover:bg-[#f4f4f4]"
+                    ? "bg-[#d6a06f] font-medium text-white"
+                    : "bg-transparent font-normal text-[#b8b8b8] hover:bg-white/5 hover:text-white"
                 }`}
               >
                 <Icon size={15} className="shrink-0" />
@@ -536,11 +544,11 @@ const Page = () => {
           })}
         </nav>
 
-        <div className="mt-[6px] border-t border-[#e5e5e5] pt-[4px]">
+        <div className="mt-[6px] border-t border-[#2a2a2a] pt-[4px]">
           <button
             type="button"
             onClick={() => setShowLogout(true)}
-            className="flex h-[35px] w-full cursor-pointer items-center gap-[11px] rounded-[8px] border-none bg-transparent px-[11px] text-left text-[12.5px] font-bold text-[#dc2626] transition-colors hover:bg-[#fef2f2]"
+            className="flex h-[35px] w-full cursor-pointer items-center gap-[11px] rounded-[8px] border-none bg-transparent px-[11px] text-left text-[12.5px] font-medium text-[#e5675d] transition-colors hover:bg-[#2a1818]"
           >
             <FiLogOut size={15} className="shrink-0" />
             Logout
@@ -560,15 +568,15 @@ const Page = () => {
       {/* ── Logout modal ── */}
       {showLogout && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
           onClick={() => setShowLogout(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[340px] rounded-[20px] border border-[#e2e2e2] bg-white px-[24px] py-[24px] shadow-[0_20px_60px_rgba(0,0,0,0.15)]"
+            className="w-full max-w-[340px] rounded-[24px] border border-[#d6a06f]/40 bg-[#09090a] px-[24px] py-[24px] shadow-[0_20px_60px_rgba(0,0,0,0.5)]"
           >
-            <h3 className="m-0 mb-[6px] text-[18px] font-bold text-[#1a1a1a]">Confirm Sign Out</h3>
-            <p className="m-0 mb-[20px] text-[13px] text-[#777]">Are you sure you want to sign out?</p>
+            <h3 className="m-0 mb-[6px] text-[18px] font-medium text-white">Confirm Sign Out</h3>
+            <p className="m-0 mb-[20px] text-[13px] text-[#8a8a8a]">Are you sure you want to sign out?</p>
             <div className="flex justify-end gap-[10px]">
               <button type="button" onClick={() => setShowLogout(false)} className={outlineBtn}>
                 Cancel
