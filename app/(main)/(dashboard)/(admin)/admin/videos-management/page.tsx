@@ -445,10 +445,10 @@ const Page = () => {
 
   return (
     <div
-      className={`${orbitron.variable} ${jura.variable} ${archivo.variable} min-h-screen bg-[#101010] pb-[43px] pl-[28px] pr-[26px] pt-[22px] font-[family-name:var(--font-jura)]`}
+      className={`${orbitron.variable} ${jura.variable} ${archivo.variable} flex min-h-full flex-col bg-[#101010] pb-[43px] pl-[28px] pr-[26px] pt-[22px] font-[family-name:var(--font-jura)]`}
     >
       {/* ── Heading row ── */}
-      <div className="flex items-start justify-between">
+      <div className="flex shrink-0 items-start justify-between">
         <div>
           <h1 className="m-0 font-[family-name:var(--font-orbitron)] text-[24px] font-bold leading-[30px] text-white">
             Videos
@@ -469,24 +469,24 @@ const Page = () => {
       </div>
 
       {/* ── Total ── */}
-      <div className="mt-[19px] flex items-center gap-3">
+      <div className="mt-[19px] flex shrink-0 items-center gap-3">
         <span className="text-[8px] leading-4 text-[#5a5a5a]">Total Video</span>
         <span className="text-[13px] font-bold leading-4 text-white">{videos.length}</span>
       </div>
 
-      {/* ── All videos ── */}
-      <section className="mt-5 flex flex-col overflow-hidden rounded-[14px] border border-[#262626] bg-[#161616] lg:h-[505px]">
+      {/* ── All videos (full remaining page) ── */}
+      <section className="mt-5 flex min-h-0 flex-1 flex-col rounded-[14px] border border-[#262626] bg-[#161616]">
         <header className="flex h-[38px] shrink-0 items-center border-b border-[#232323] pl-[19px] text-[11px] font-semibold text-[#5f5f5f]">
           All Video
         </header>
 
-        <div className="flex-1 overflow-y-auto px-[19px] pb-[29px] pt-3 [scrollbar-color:#333_transparent] [scrollbar-width:thin]">
+        <div className="flex-1 px-[19px] pb-[29px] pt-3">
           {videos.length === 0 ? (
             <p className="m-0 py-16 text-center text-[11px] text-[#6a6a6a]">
               No videos yet. Click “+ Add Video” to create one.
             </p>
           ) : (
-            <ul className="m-0 grid list-none grid-cols-1 gap-x-[18px] gap-y-[10px] p-0 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="m-0 grid list-none grid-cols-1 gap-x-[18px] gap-y-[18px] p-0 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {videos.map((video) => (
                 <li
                   key={video.id}
