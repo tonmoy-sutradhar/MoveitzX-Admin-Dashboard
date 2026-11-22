@@ -1,10 +1,25 @@
-
+// app/(auth)/forgot-password/page.tsx
 'use client'
+
 import React, { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
+import { Poppins } from 'next/font/google'
 import logo from '../../assets/Logo/logo.png'
+import bg from '../../assets/Logo/Admin dashboard background.png'
+
+const poppins = Poppins({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+})
+
+const MailIcon = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+    <rect x="2.5" y="5" width="19" height="14" rx="2" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M3 7l9 6 9-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
 
 const Page = () => {
   const router = useRouter()
@@ -23,139 +38,68 @@ const Page = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f4f4f4] px-4 font-sans">
-      <div className="w-full max-w-[500px] rounded-[24px] border border-[#e2e2e2] bg-white px-8 pt-8 pb-[30px]">
-        <Link href="/" className="block">
-          <Image src={logo} alt="Junk Removal" priority className="mx-auto h-[38px] w-auto object-contain" />
-        </Link>
+    <div
+      className={`${poppins.className} relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4`}
+    >
+      {/* Background */}
+      <Image src={bg} alt="" fill priority placeholder="blur" className="object-cover" />
+      <div className="absolute inset-0 bg-black/40" />
 
-        <h1 className="mt-3 text-center text-[22px] font-bold leading-[26px] text-[#1a1a1a]">
-          Forgot Password
-        </h1>
-        <p className="mt-[10px] text-center text-[13px] leading-[18px] text-[#777]">
-          Enter your email and we will send a verification code.
-        </p>
+      {/* Card (1px copper gradient border via wrapper) */}
+      <div className="relative w-full max-w-[494px] rounded-[24px] bg-gradient-to-br from-[#c8956a] via-[#c8956a]/10 to-[#c8956a]/70 p-px">
+        <div className="rounded-[23px] bg-[#09090a] px-8 pb-[75px] pt-[39px]">
+          {/* Logo */}
+          <Link href="/" className="block">
+            <Image
+              src={logo}
+              alt="MoveitZ X"
+              priority
+              className="mx-auto h-[68px] w-auto object-contain"
+            />
+          </Link>
 
-        <form onSubmit={handleSubmit} className="mt-[11px]">
-          <label htmlFor="email" className="block text-[11px] font-bold leading-[14px] text-[#666]">
-            Email
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            className="mt-[5px] block h-9 w-full rounded-[10px] border border-[#cfcfcf] bg-white px-3 text-[13px] text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
-          />
+          {/* Heading */}
+          <h1 className="mt-[27px] text-center text-[14px] font-medium leading-[16px] text-white">
+            Forgot Password?
+          </h1>
+          <p className="mt-2 text-center text-[11px] leading-4 text-[#8a8a8a]">
+            Write your email to access your account.
+          </p>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="mt-[14px] block h-8 w-full cursor-pointer rounded-lg bg-[#2b7fff] text-[13px] font-bold text-white transition hover:bg-[#1f6fee] disabled:opacity-70"
-          >
-            {loading ? 'Sending...' : 'Send Verification Code'}
-          </button>
+          <form onSubmit={handleSubmit}>
+            {/* Email */}
+            <label htmlFor="email" className="mt-[21px] block text-[11px] font-normal leading-[14px] text-white">
+              Email Address
+            </label>
+            <div className="relative mt-2">
+              <span className="pointer-events-none absolute left-[16px] top-1/2 -translate-y-1/2 text-[#c8956a]">
+                {MailIcon}
+              </span>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter Your Gmail"
+                required
+                className="block h-[42px] w-full rounded-[10px] border border-transparent bg-[#1f1f23] pl-[38px] pr-4 text-[11px] text-white outline-none transition placeholder:text-[#6f6f75] focus:border-[#c8956a]/60"
+              />
+            </div>
 
-          <div className="mt-3 text-center">
-            <Link href="/login" className="cursor-pointer text-[13px] font-bold leading-[18px] text-[#2b7fff]">
-              Back to sign in
-            </Link>
-          </div>
-        </form>
+            {/* Submit */}
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-[38px] block h-[42px] w-full cursor-pointer rounded-[8px] bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] text-[13px] font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {loading ? 'Sending...' : 'Send Code'}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   )
 }
 
 export default Page
-// // app/(auth)/forgot-password/page.tsx
-// 'use client'
-// import React, { useState } from 'react'
-// import Link from 'next/link'
-// import Image from 'next/image'
-// import { useRouter } from 'next/navigation'
-// import logo from '../../assets/Logo/logo.png'
-
-// const Page = () => {
-//   const router = useRouter()
-//   const [email, setEmail] = useState('')
-//   const [loading, setLoading] = useState(false)
-
-//   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-//     e.preventDefault()
-//     setLoading(true)
-//     try {
-//       // TODO: your API call to send the verification code
-//       console.log({ email })
-//       router.push('/verify-otp')
-//     } finally {
-//       setLoading(false)
-//     }
-//   }
-
-//   return (
-//     <div className="min-h-screen flex items-center justify-center bg-[#f4f4f4] px-4 font-sans">
-//       <div className="w-full max-w-[402px] rounded-[24px] border border-[#e2e2e2] bg-white px-8 pt-8 pb-[30px]">
-//         {/* Logo */}
-//         <Link href="/" className="block">
-//           <Image
-//             src={logo}
-//             alt="Junk Removal"
-//             priority
-//             className="mx-auto h-[38px] w-auto object-contain"
-//           />
-//         </Link>
-
-//         {/* Heading */}
-//         <h1 className="mt-3 text-center text-[22px] font-bold leading-[26px] text-[#1a1a1a]">
-//           Forgot Password
-//         </h1>
-//         <p className="mt-[10px] text-center text-[13px] leading-[18px] text-[#777]">
-//           Enter your email and we will send a verification code.
-//         </p>
-
-//         <form onSubmit={handleSubmit} className="mt-[11px]">
-//           {/* Email */}
-//           <label
-//             htmlFor="email"
-//             className="block text-[11px] font-bold leading-[14px] text-[#666]"
-//           >
-//             Email
-//           </label>
-//           <input
-//             id="email"
-//             name="email"
-//             type="email"
-//             value={email}
-//             onChange={(e) => setEmail(e.target.value)}
-//             required
-//             className="mt-[5px] block h-9 w-full rounded-[10px] border border-[#cfcfcf] bg-white px-3 text-[13px] text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
-//           />
-
-//           {/* Send Verification Code */}
-//           <button
-//             type="submit"
-//             disabled={loading}
-//             className="mt-[14px] block h-8 w-full cursor-pointer rounded-lg bg-[#2b7fff] text-[13px] font-bold text-white transition hover:bg-[#1f6fee] disabled:opacity-70"
-//           >
-//             {loading ? 'Sending...' : 'Send Verification Code'}
-//           </button>
-
-//           {/* Back to sign in */}
-//           <div className="mt-3 text-center">
-//             <Link
-//               href="/login"
-//               className="text-[13px] font-bold leading-[18px] text-[#2b7fff]"
-//             >
-//               Back to sign in
-//             </Link>
-//           </div>
-//         </form>
-//       </div>
-//     </div>
-//   )
-// }
-
-// export default Page

@@ -1,11 +1,24 @@
+// app/(auth)/update-password/page.tsx
 'use client'
+
 import React, { useState } from 'react'
-import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import logo from '../../assets/Logo/logo.png'
+import { Poppins } from 'next/font/google'
+import bg from '../../assets/Logo/Admin dashboard background.png'
 
-const I = {
+const poppins = Poppins({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+})
+
+const Icon = {
+  lock: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+      <rect x="4.5" y="10" width="15" height="11" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  ),
   eye: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
       <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" strokeWidth="1.5" />
@@ -25,6 +38,9 @@ const I = {
   ),
 }
 
+const inputClass =
+  'block h-[42px] w-full rounded-[10px] border border-transparent bg-[#1f1f23] pl-[38px] pr-11 text-[11px] text-white outline-none transition placeholder:text-[#55555b] placeholder:tracking-[6.5px] focus:border-[#c8956a]/60'
+
 const Page = () => {
   const router = useRouter()
   const [password, setPassword] = useState('')
@@ -33,9 +49,6 @@ const Page = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-
-  const togglePassword = () => setShowPassword((prev) => !prev)
-  const toggleConfirmPassword = () => setShowConfirmPassword((prev) => !prev)
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -54,77 +67,102 @@ const Page = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f4f4f4] px-4 font-sans">
-      <div className="w-full max-w-[500px] rounded-[24px] border border-[#e2e2e2] bg-white px-8 pt-8 pb-[30px]">
-        <Link href="/" className="block">
-          <Image src={logo} alt="Junk Removal" priority className="mx-auto h-[38px] w-auto object-contain" />
-        </Link>
+    <div
+      className={`${poppins.className} relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4`}
+    >
+      {/* Background */}
+      <Image src={bg} alt="" fill priority placeholder="blur" className="object-cover" />
+      <div className="absolute inset-0 bg-black/40" />
 
-        <h1 className="mt-3 text-center text-[22px] font-bold leading-[26px] text-[#1a1a1a]">
-          Set a New Password
-        </h1>
-        <p className="mt-[10px] text-center text-[13px] leading-[18px] text-[#777]">
-          Your new password must differ from previous ones.
-        </p>
+      {/* Card (1px copper gradient border via wrapper) */}
+      <div className="relative w-full max-w-[494px] rounded-[24px] bg-gradient-to-br from-[#c8956a] via-[#c8956a]/10 to-[#c8956a]/70 p-px">
+        <div className="rounded-[23px] bg-[#09090a] px-8 pb-[35px] pt-[49px]">
+          {/* Heading */}
+          <h1 className="text-center text-[16px] font-medium leading-5 text-white">
+            Create new Password
+          </h1>
+          <p className="mt-[17px] text-center text-[13px] leading-5 text-[#8a8a8a]">
+            Set a secure password to access your account.
+          </p>
 
-        <form onSubmit={handleSubmit} className="mt-[11px]">
-          <label htmlFor="password" className="block text-[11px] font-bold leading-[14px] text-[#666]">
-            New password
-          </label>
-          <div className="relative mt-[5px]">
-            <input
-              id="password"
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
-              className="block h-9 w-full rounded-[10px] border border-[#cfcfcf] bg-white px-3 pr-10 text-[13px] text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
-            />
-            <button
-              type="button"
-              onClick={togglePassword}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer text-gray-500 hover:text-gray-700"
+          <form onSubmit={handleSubmit}>
+            {/* Create password */}
+            <label htmlFor="password" className="mt-[23px] block text-[11px] font-normal leading-[14px] text-white">
+              Create Password
+            </label>
+            <div className="relative mt-2">
+              <span className="pointer-events-none absolute left-[16px] top-1/2 -translate-y-1/2 text-[#c8956a]">
+                {Icon.lock}
+              </span>
+              <input
+                id="password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="********"
+                required
+                minLength={8}
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((p) => !p)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-[14px] top-1/2 -translate-y-1/2 cursor-pointer text-[#6f6f75] transition hover:text-[#a0a0a6]"
+              >
+                {showPassword ? Icon.eye : Icon.eyeOff}
+              </button>
+            </div>
+
+            {/* Confirm password (label is offset 3px in the design) */}
+            <label
+              htmlFor="confirm-password"
+              className="mt-[13px] block pl-[3px] text-[11px] font-normal leading-[14px] text-white"
             >
-              {showPassword ? I.eye : I.eyeOff}
-            </button>
-          </div>
+              Confirm Password
+            </label>
+            <div className="relative mt-2">
+              <span className="pointer-events-none absolute left-[16px] top-1/2 -translate-y-1/2 text-[#c8956a]">
+                {Icon.lock}
+              </span>
+              <input
+                id="confirm-password"
+                name="confirm-password"
+                type={showConfirmPassword ? 'text' : 'password'}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="********"
+                required
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((p) => !p)}
+                aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-[14px] top-1/2 -translate-y-1/2 cursor-pointer text-[#6f6f75] transition hover:text-[#a0a0a6]"
+              >
+                {showConfirmPassword ? Icon.eye : Icon.eyeOff}
+              </button>
 
-          <label htmlFor="confirm-password" className="mt-[13px] block text-[11px] font-bold leading-[14px] text-[#666]">
-            Confirm password
-          </label>
-          <div className="relative mt-[5px]">
-            <input
-              id="confirm-password"
-              name="confirm-password"
-              type={showConfirmPassword ? 'text' : 'password'}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              className="block h-9 w-full rounded-[10px] border border-[#cfcfcf] bg-white px-3 pr-10 text-[13px] text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
-            />
+              {/* Error sits in the gap above the button so the layout never shifts */}
+              {error && (
+                <p className="absolute left-0 top-full mt-[7px] text-[11px] leading-4 text-[#e5675d]">
+                  {error}
+                </p>
+              )}
+            </div>
+
+            {/* Submit */}
             <button
-              type="button"
-              onClick={toggleConfirmPassword}
-              aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer text-gray-500 hover:text-gray-700"
+              type="submit"
+              disabled={loading}
+              className="mt-[38px] block h-[42px] w-full cursor-pointer rounded-[8px] bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] text-[13px] font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {showConfirmPassword ? I.eye : I.eyeOff}
+              {loading ? 'Updating...' : 'Update'}
             </button>
-          </div>
-
-          {error && <p className="mt-2 text-[12px] leading-[16px] text-red-500">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="mt-[15px] block h-8 w-full cursor-pointer rounded-lg bg-[#2b7fff] text-[13px] font-bold text-white transition hover:bg-[#1f6fee] disabled:opacity-70"
-          >
-            {loading ? 'Resetting...' : 'Reset Password'}
-          </button>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   )

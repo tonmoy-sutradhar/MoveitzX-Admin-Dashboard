@@ -1,10 +1,31 @@
+// src/app/(auth)/login/page.tsx
 'use client'
+
 import React, { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { Poppins } from 'next/font/google'
 import logo from '../../assets/Logo/logo.png'
+import bg from '../../assets/Logo/Admin dashboard background.png'
 
-const I = {
+const poppins = Poppins({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+})
+
+const Icon = {
+  mail: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+      <rect x="2.5" y="5" width="19" height="14" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M3 7l9 6 9-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  lock: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+      <rect x="4.5" y="10" width="15" height="11" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  ),
   eye: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
       <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" strokeWidth="1.5" />
@@ -30,8 +51,6 @@ const Page = () => {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
 
-  const togglePassword = () => setShowPassword((prev) => !prev)
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setLoading(true)
@@ -44,191 +63,103 @@ const Page = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f4f4f4] px-4 font-sans">
-      <div className="w-full max-w-[500px] rounded-[24px] border border-[#e2e2e2] bg-white px-8 pt-8 pb-[30px]">
-        <Link href="/" className="block">
-          <Image src={logo} alt="Junk Removal" priority className="mx-auto h-[38px] w-auto object-contain" />
-        </Link>
+    <div
+      className={`${poppins.className} relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4`}
+    >
+      {/* Background */}
+      <Image src={bg} alt="" fill priority placeholder="blur" className="object-cover" />
+      <div className="absolute inset-0 bg-black/40" />
 
-        <h1 className="mt-3 text-center text-[22px] font-bold leading-[26px] text-[#1a1a1a]">
-          Admin Sign In
-        </h1>
-        <p className="mt-[10px] text-center text-[13px] leading-[18px] text-[#777]">
-          Enter your admin credentials to continue.
-        </p>
-
-        <form onSubmit={handleSubmit} className="mt-[11px]">
-          <label htmlFor="email" className="block text-[11px] font-bold leading-[14px] text-[#666]">
-            Email
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            className="mt-[5px] block h-9 w-full rounded-[10px] border border-[#cfcfcf] bg-white px-3 text-[13px] text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
-          />
-
-          <label htmlFor="password" className="mt-[13px] block text-[11px] font-bold leading-[14px] text-[#666]">
-            Password
-          </label>
-          <div className="relative mt-[5px]">
-            <input
-              id="password"
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="block h-9 w-full rounded-[10px] border border-[#cfcfcf] bg-white px-3 pr-10 text-[13px] text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
+      {/* Card (1px copper gradient border via wrapper) */}
+      <div className="relative w-full max-w-[494px] rounded-[24px] bg-gradient-to-br from-[#c8956a] via-[#c8956a]/10 to-[#c8956a]/70 p-px">
+        <div className="rounded-[23px] bg-[#09090a] px-8 pb-[30px] pt-[50px]">
+          {/* Logo */}
+          <Link href="/" className="block">
+            <Image
+              src={logo}
+              alt="MoveitZ X"
+              priority
+              className="mx-auto h-[68px] w-auto object-contain"
             />
+          </Link>
+
+          {/* Heading */}
+          <h1 className="mt-[26px] text-center text-[14px] font-medium leading-[16px] text-white">
+            Welcome back to MoveitZ X
+          </h1>
+          <p className="mt-2 text-center text-[11px] leading-4 text-[#8a8a8a]">
+            Please enter your email and password to continue.
+          </p>
+
+          <form onSubmit={handleSubmit}>
+            {/* Email */}
+            <label htmlFor="email" className="mt-[22px] block text-[11px] font-normal leading-[14px] text-white">
+              Email Address
+            </label>
+            <div className="relative mt-2">
+              <span className="pointer-events-none absolute left-[16px] top-1/2 -translate-y-1/2 text-[#c8956a]">
+                {Icon.mail}
+              </span>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter Your Gmail"
+                required
+                className="block h-[42px] w-full rounded-[10px] border border-transparent bg-[#1f1f23] pl-[38px] pr-4 text-[11px] text-white outline-none transition placeholder:text-[#6f6f75] focus:border-[#c8956a]/60"
+              />
+            </div>
+
+            {/* Password */}
+            <label htmlFor="password" className="mt-[14px] block text-[11px] font-normal leading-[14px] text-white">
+              Password
+            </label>
+            <div className="relative mt-2">
+              <span className="pointer-events-none absolute left-[16px] top-1/2 -translate-y-1/2 text-[#c8956a]">
+                {Icon.lock}
+              </span>
+              <input
+                id="password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+                className="block h-[42px] w-full rounded-[10px] border border-transparent bg-[#1f1f23] pl-[38px] pr-11 text-[11px] text-white outline-none transition placeholder:tracking-[3px] placeholder:text-[#55555b] focus:border-[#c8956a]/60"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((p) => !p)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-[18px] top-1/2 -translate-y-1/2 cursor-pointer text-[#6f6f75] transition hover:text-[#a0a0a6]"
+              >
+                {showPassword ? Icon.eye : Icon.eyeOff}
+              </button>
+            </div>
+
+            {/* Forgot password */}
+            <div className="mt-[15px] text-right">
+              <Link href="/forgot-password" className="text-[11px] leading-4 text-[#d9d9d9]">
+                Forgot <span className="text-[#c8956a]">Password?</span>
+              </Link>
+            </div>
+
+            {/* Submit */}
             <button
-              type="button"
-              onClick={togglePassword}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer text-gray-500 hover:text-gray-700"
+              type="submit"
+              disabled={loading}
+              className="mt-[37px] block h-[42px] w-full cursor-pointer rounded-[8px] bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] text-[13px] font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {showPassword ? I.eye : I.eyeOff}
+              {loading ? 'Signing in...' : 'Sign In'}
             </button>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="mt-[15px] block h-8 w-full cursor-pointer rounded-lg bg-[#2b7fff] text-[13px] font-bold text-white transition hover:bg-[#1f6fee] disabled:opacity-70"
-          >
-            {loading ? 'Signing in...' : 'Sign In'}
-          </button>
-
-          <div className="mt-3 text-center">
-            <Link href="/forgot-password" className="cursor-pointer text-[13px] font-bold leading-[18px] text-[#2b7fff]">
-              Forgot password?
-            </Link>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   )
 }
 
 export default Page
-// // app/(auth)/login/page.tsx
-// 'use client'
-// import React, { useState } from 'react'
-// import Link from 'next/link'
-// import Image from 'next/image'
-// import logo from '../../assets/Logo/logo.png'
-
-// const Page = () => {
-//   const [email, setEmail] = useState('')
-//   const [password, setPassword] = useState('')
-//   const [showPassword, setShowPassword] = useState(false)
-//   const [loading, setLoading] = useState(false)
-
-//   const togglePassword = () => setShowPassword((prev) => !prev)
-
-//   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-//     e.preventDefault()
-//     setLoading(true)
-//     try {
-//       // TODO: your existing login logic here
-//       console.log({ email, password })
-//     } finally {
-//       setLoading(false)
-//     }
-//   }
-
-//   return (
-//     <div className="min-h-screen flex items-center justify-center bg-[#f4f4f4] px-4 font-sans">
-//       <div className="w-full max-w-[402px] rounded-[24px] border border-[#e2e2e2] bg-white px-8 pt-8 pb-[30px]">
-//         {/* Logo */}
-//         <Link href="/" className="block">
-//           <Image
-//             src={logo}
-//             alt="Junk Removal"
-//             priority
-//             className="mx-auto h-[38px] w-auto object-contain"
-//           />
-//         </Link>
-
-//         {/* Heading */}
-//         <h1 className="mt-3 text-center text-[22px] font-bold leading-[26px] text-[#1a1a1a]">
-//           Admin Sign In
-//         </h1>
-//         <p className="mt-[10px] text-center text-[13px] leading-[18px] text-[#777]">
-//           Enter your admin credentials to continue.
-//         </p>
-
-//         <form onSubmit={handleSubmit} className="mt-[11px]">
-//           {/* Email */}
-//           <label
-//             htmlFor="email"
-//             className="block text-[11px] font-bold leading-[14px] text-[#666]"
-//           >
-//             Email
-//           </label>
-//           <input
-//             id="email"
-//             name="email"
-//             type="email"
-//             value={email}
-//             onChange={(e) => setEmail(e.target.value)}
-//             required
-//             className="mt-[5px] block h-9 w-full rounded-[10px] border border-[#cfcfcf] bg-white px-3 text-[13px] text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
-//           />
-
-//           {/* Password */}
-//           <label
-//             htmlFor="password"
-//             className="mt-[13px] block text-[11px] font-bold leading-[14px] text-[#666]"
-//           >
-//             Password
-//           </label>
-//           <div className="relative mt-[5px]">
-//             <input
-//               id="password"
-//               name="password"
-//               type={showPassword ? 'text' : 'password'}
-//               value={password}
-//               onChange={(e) => setPassword(e.target.value)}
-//               required
-//               className="block h-9 w-full rounded-[10px] border border-[#cfcfcf] bg-white px-3 pr-10 text-[13px] text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
-//             />
-//             {/* Remove this button if you don't want the toggle (not in the design) */}
-//             <button
-//               type="button"
-//               onClick={togglePassword}
-//               aria-label={showPassword ? 'Hide password' : 'Show password'}
-//               className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[13px] leading-none text-[#999]"
-//             >
-//               {showPassword ? '👁️' : '🙈'}
-//             </button>
-//           </div>
-
-//           {/* Sign In */}
-//           <button
-//             type="submit"
-//             disabled={loading}
-//             className="mt-[15px] block h-8 w-full cursor-pointer rounded-lg bg-[#2b7fff] text-[13px] font-bold text-white transition hover:bg-[#1f6fee] disabled:opacity-70"
-//           >
-//             {loading ? 'Signing in...' : 'Sign In'}
-//           </button>
-
-//           {/* Forgot password */}
-//           <div className="mt-3 text-center">
-//             <Link
-//               href="/forgot-password"
-//               className="text-[13px] font-bold leading-[18px] text-[#2b7fff]"
-//             >
-//               Forgot password?
-//             </Link>
-//           </div>
-//         </form>
-//       </div>
-//     </div>
-//   )
-// }
-
-// export default Page

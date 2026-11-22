@@ -1,23 +1,31 @@
+// app/(auth)/verify-otp/page.tsx
 'use client'
+
 import React, { Suspense, useState } from 'react'
-import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import OTPInput from 'react-otp-input'
-import logo from '../../assets/Logo/logo.png'
+import { Poppins } from 'next/font/google'
+import bg from '../../assets/Logo/Admin dashboard background.png'
+
+const poppins = Poppins({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+})
+
+const OTP_LENGTH = 5 // the design shows 5 boxes
 
 const VerifyOtpForm = () => {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const email = searchParams.get('email') || 'admin@valettrash.com'
+  const email = searchParams.get('email') || 'yourmail@gmail.com'
 
   const [otp, setOtp] = useState('')
   const [loading, setLoading] = useState(false)
-  const [resending, setResending] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (otp.length !== 6) return
+    if (otp.length !== OTP_LENGTH) return
     setLoading(true)
     try {
       // TODO: your API call to verify the code
@@ -27,66 +35,57 @@ const VerifyOtpForm = () => {
     }
   }
 
-  const handleResend = async () => {
-    setResending(true)
-    try {
-      // TODO: your API call to resend the code
-    } finally {
-      setResending(false)
-    }
-  }
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f4f4f4] px-4 font-sans">
-      <div className="w-full max-w-[500px] rounded-[24px] border border-[#e2e2e2] bg-white px-8 pt-8 pb-[30px]">
-        <Link href="/" className="block">
-          <Image src={logo} alt="Junk Removal" priority className="mx-auto h-[38px] w-auto object-contain" />
-        </Link>
+    <div
+      className={`${poppins.className} relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4`}
+    >
+      {/* Background */}
+      <Image src={bg} alt="" fill priority placeholder="blur" className="object-cover" />
+      <div className="absolute inset-0 bg-black/40" />
 
-        <h1 className="mt-3 text-center text-[22px] font-bold leading-[26px] text-[#1a1a1a]">
-          Check Your Email
-        </h1>
-        <p className="mt-[10px] text-center text-[13px] leading-[18px] text-[#777]">
-          Enter the 6-digit code sent to {email}
-        </p>
+      {/* Card (1px copper gradient border via wrapper) */}
+      <div className="relative w-full max-w-[494px] rounded-[24px] bg-gradient-to-br from-[#c8956a] via-[#c8956a]/10 to-[#c8956a]/70 p-px">
+        <div className="rounded-[23px] bg-[#09090a] px-[45px] pb-[39px] pt-[61px]">
+          {/* Heading */}
+          <h1 className="text-center text-[14px] font-medium leading-[16px] text-white">
+            Verify your email
+          </h1>
+          <p className="mx-auto mt-[18px] max-w-[360px] text-center text-[13px] leading-[21px] text-[#8a8a8a]">
+            We’ve sent an mail with an activation code to your Email
+            <span className="ml-1.5 text-[#c8956a]">{email}</span>
+          </p>
 
-        <form onSubmit={handleSubmit} className="mt-[11px]">
-          <OTPInput
-            value={otp}
-            onChange={setOtp}
-            numInputs={6}
-            inputType="tel"
-            shouldAutoFocus
-            containerStyle={{ justifyContent: 'center', gap: '12px' }}
-            renderInput={(props) => (
-              <input
-                {...props}
-                style={{}}
-                aria-label="Verification code digit"
-                className="h-[49px] w-[46px] rounded-[10px] border border-[#cfcfcf] bg-white text-center text-[18px] font-semibold text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
+          <form onSubmit={handleSubmit}>
+            {/* OTP boxes */}
+            <div className="mt-[27px]">
+              <OTPInput
+                value={otp}
+                onChange={setOtp}
+                numInputs={OTP_LENGTH}
+                inputType="tel"
+                shouldAutoFocus
+                containerStyle={{ width: '100%', justifyContent: 'space-between' }}
+                renderInput={(props) => (
+                  <input
+                    {...props}
+                    style={{}}
+                    aria-label="Verification code digit"
+                    className="h-[77px] w-[68px] rounded-[12px] border border-transparent bg-[#1f1f23] text-center text-[16px] font-normal text-[#9a9a9f] caret-[#c8956a] outline-none transition focus:border-[#c8956a]/60"
+                  />
+                )}
               />
-            )}
-          />
+            </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="mt-[15px] block h-8 w-full cursor-pointer rounded-lg bg-[#2b7fff] text-[13px] font-bold text-white transition hover:bg-[#1f6fee] disabled:opacity-70"
-          >
-            {loading ? 'Verifying...' : 'Verify Code'}
-          </button>
-
-          <div className="mt-3 text-center">
+            {/* Submit */}
             <button
-              type="button"
-              onClick={handleResend}
-              disabled={resending}
-              className="cursor-pointer text-[13px] font-bold leading-[18px] text-[#2b7fff] disabled:opacity-70"
+              type="submit"
+              disabled={loading}
+              className="mt-[27px] block h-[42px] w-full cursor-pointer rounded-[8px] bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] text-[13px] font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {resending ? 'Sending...' : "Didn't get it? Resend code"}
+              {loading ? 'Verifying...' : 'Verify OTP'}
             </button>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   )
@@ -99,111 +98,3 @@ const Page = () => (
 )
 
 export default Page
-// // app/(auth)/verify-otp/page.tsx
-// 'use client'
-// import React, { useState } from 'react'
-// import Link from 'next/link'
-// import Image from 'next/image'
-// import { useRouter, useSearchParams } from 'next/navigation'
-// import OTPInput from 'react-otp-input'
-// import logo from '../../assets/Logo/logo.png'
-
-// const Page = () => {
-//   const router = useRouter()
-//   const searchParams = useSearchParams()
-//   const email = searchParams.get('email') || 'admin@valettrash.com'
-
-//   const [otp, setOtp] = useState('')
-//   const [loading, setLoading] = useState(false)
-//   const [resending, setResending] = useState(false)
-
-//   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-//     e.preventDefault()
-//     if (otp.length !== 6) return
-//     setLoading(true)
-//     try {
-//       // TODO: your API call to verify the code
-//       console.log({ email, otp })
-//       router.push('/update-password')
-//     } finally {
-//       setLoading(false)
-//     }
-//   }
-
-//   const handleResend = async () => {
-//     setResending(true)
-//     try {
-//       // TODO: your API call to resend the code
-//       console.log('resend', email)
-//     } finally {
-//       setResending(false)
-//     }
-//   }
-
-//   return (
-//     <div className="min-h-screen flex items-center justify-center bg-[#f4f4f4] px-4 font-sans">
-//       <div className="w-full max-w-[369px] rounded-[24px] border border-[#e2e2e2] bg-white px-7 pt-[26px] pb-[30px]">
-//         {/* Logo */}
-//         <Link href="/" className="block">
-//           <Image
-//             src={logo}
-//             alt="Junk Removal"
-//             priority
-//             className="mx-auto h-[34px] w-auto object-contain"
-//           />
-//         </Link>
-
-//         {/* Heading */}
-//         <h1 className="mt-3 text-center text-[20px] font-bold leading-[24px] text-[#1a1a1a]">
-//           Check Your Email
-//         </h1>
-//         <p className="mt-[9px] text-center text-[12px] leading-[16px] text-[#777]">
-//           Enter the 6-digit code sent to {email}
-//         </p>
-
-//         <form onSubmit={handleSubmit} className="mt-[10px]">
-//           {/* OTP boxes */}
-//           <OTPInput
-//             value={otp}
-//             onChange={setOtp}
-//             numInputs={6}
-//             inputType="tel"
-//             shouldAutoFocus
-//             containerStyle={{ justifyContent: 'center', gap: '8px' }}
-//             renderInput={(props) => (
-//               <input
-//                 {...props}
-//                 style={{}}
-//                 aria-label="Verification code digit"
-//                 className="h-[49px] w-[42px] rounded-[10px] border border-[#cfcfcf] bg-white text-center text-[18px] font-semibold text-[#1a1a1a] outline-none transition focus:border-[#2b7fff] focus:ring-2 focus:ring-[#2b7fff]/20"
-//               />
-//             )}
-//           />
-
-//           {/* Verify Code */}
-//           <button
-//             type="submit"
-//             disabled={loading}
-//             className="mt-[12px] block h-[29px] w-full cursor-pointer rounded-lg bg-[#2b7fff] text-[12px] font-bold text-white transition hover:bg-[#1f6fee] disabled:opacity-70"
-//           >
-//             {loading ? 'Verifying...' : 'Verify Code'}
-//           </button>
-
-//           {/* Resend */}
-//           <div className="mt-[12px] text-center">
-//             <button
-//               type="button"
-//               onClick={handleResend}
-//               disabled={resending}
-//               className="cursor-pointer text-[12px] font-bold leading-[16px] text-[#2b7fff] disabled:opacity-70"
-//             >
-//               {resending ? 'Sending...' : "Didn't get it? Resend code"}
-//             </button>
-//           </div>
-//         </form>
-//       </div>
-//     </div>
-//   )
-// }
-
-// export default Page
