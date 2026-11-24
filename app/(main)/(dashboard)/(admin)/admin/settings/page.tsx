@@ -152,12 +152,12 @@ const PasswordField = ({ id, label, value, onChange }: PasswordFieldProps) => {
     </div>
   );
 };
-
+ 
 // ═══════════════════════════ Panels ═══════════════════════════
 
 // ─── Profile (view + edit) ───
 interface ProfilePanelProps {
-  profile: ProfileData;
+  profile: ProfileData; 
   setProfile: React.Dispatch<React.SetStateAction<ProfileData>>;
 }
 
