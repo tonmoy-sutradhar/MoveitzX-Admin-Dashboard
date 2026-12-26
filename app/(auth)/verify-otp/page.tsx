@@ -7,31 +7,43 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import OTPInput from 'react-otp-input'
 import { Poppins } from 'next/font/google'
 import bg from '../../assets/Logo/Admin dashboard background.png'
+import { useVerifyResetCodeMutation } from '../../redux/fetures/auth/authApi'
+import { getErrorMessage } from '../../lib/apiError'
+import { saveResetToken } from '../../lib/authStorage'
 
 const poppins = Poppins({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
 })
 
-const OTP_LENGTH = 5 // the design shows 5 boxes
+const OTP_LENGTH = 6 // the API sends a 6 digit code
 
 const VerifyOtpForm = () => {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const email = searchParams.get('email') || 'yourmail@gmail.com'
+  const email = searchParams.get('email') ?? ''
 
   const [otp, setOtp] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [verifyResetCode, { isLoading: loading }] = useVerifyResetCodeMutation()
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (otp.length !== OTP_LENGTH) return
-    setLoading(true)
+    if (!email) {
+      setError('Please go back to Forgot Password and enter your email.')
+      return
+    }
+    if (otp.length !== OTP_LENGTH) {
+      setError(`Enter the ${OTP_LENGTH} digit code.`)
+      return
+    }
+    setError('')
     try {
-      // TODO: your API call to verify the code
+      const { resetToken } = await verifyResetCode({ email, code: otp }).unwrap()
+      saveResetToken(resetToken)
       router.push('/update-password')
-    } finally {
-      setLoading(false)
+    } catch (err) {
+      setError(getErrorMessage(err))
     }
   }
 
@@ -70,11 +82,17 @@ const VerifyOtpForm = () => {
                     {...props}
                     style={{}}
                     aria-label="Verification code digit"
-                    className="h-[77px] w-[68px] rounded-[12px] border border-transparent bg-[#1f1f23] text-center text-[16px] font-normal text-[#9a9a9f] caret-[#c8956a] outline-none transition focus:border-[#c8956a]/60"
+                    className="h-[66px] w-[14%] rounded-[12px] border border-transparent bg-[#1f1f23] text-center text-[16px] font-normal text-[#9a9a9f] caret-[#c8956a] outline-none transition focus:border-[#c8956a]/60"
                   />
                 )}
               />
             </div>
+
+            {error && (
+              <p role="alert" className="mt-[12px] text-center text-[11px] leading-4 text-[#e5675d]">
+                {error}
+              </p>
+            )}
 
             {/* Submit */}
             <button

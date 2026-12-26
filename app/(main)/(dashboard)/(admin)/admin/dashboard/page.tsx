@@ -1,4 +1,6 @@
 // app/(main)/(dashboard)/(admin)/admin/dashboard/page.tsx
+"use client";
+
 import React from "react";
 import Image, { type StaticImageData } from "next/image";
 import { Orbitron, Jura } from "next/font/google";
@@ -9,6 +11,13 @@ import { smoothPath, type Pt } from "../../../../../Components/Dashboard/smoothP
 import userIcon from "../../../../../assets/image/Muser.png";
 import apiIcon from "../../../../../assets/image/api.png";
 import earnIcon from "../../../../../assets/image/earn.png";
+import QueryError from "../../../../../Components/Common/QueryError";
+import { formatMoney, timeAgo } from "../../../../../lib/format";
+import { useGetMyProfileQuery } from "../../../../../redux/fetures/profile/profileApi";
+import {
+  useGetOverviewQuery,
+  useGetRecentActivityQuery,
+} from "../../../../../redux/fetures/dashboard/dashboardApi";
 
 const orbitron = Orbitron({
   subsets: ["latin"],
@@ -22,32 +31,52 @@ const jura = Jura({
   variable: "--font-jura",
 });
 
-// ─── Data (replace with API data) ───
+// ─── Stat cards ───
 interface Stat {
   title: string;
   value: string;
+  trend: number[];
   icon: StaticImageData;
   iconClass: string;
 }
 
-const stats: Stat[] = [
-  { title: "Total Users", value: "24,582", icon: userIcon, iconClass: "h-[38px]" },
-  { title: "Total API Request", value: "24,582", icon: apiIcon, iconClass: "h-[42px]" },
-  { title: "Total Earning", value: "24,582", icon: earnIcon, iconClass: "h-[44px]" },
-];
-
-const activities = [{ id: 1, name: "Gemini AI" }];
-
-// Mini mountain graph inside each stat card (181 x 62)
-const miniPts: Pt[] = [
-  [0, 61], [20, 38], [40, 17], [56, 31], [72, 26],
-  [100, 40], [133, 53], [150, 32], [166, 16], [181, 2],
-];
-const miniLine = smoothPath(miniPts);
-const miniArea = `${miniLine} L181,62 L0,62 Z`;
+// Mini mountain graph inside each stat card (181 x 62), last 12 months
+const miniLineOf = (trend: number[]) => {
+  const max = Math.max(...trend, 1);
+  const step = 181 / Math.max(trend.length - 1, 1);
+  return smoothPath(trend.map((v, i): Pt => [i * step, 61 - (v / max) * 57]));
+};
 
 const Page = () => {
-  const adminName = "Admin";
+  const { data: profile } = useGetMyProfileQuery();
+  const overview = useGetOverviewQuery(undefined, { refetchOnMountOrArgChange: true });
+  const activity = useGetRecentActivityQuery(10, { refetchOnMountOrArgChange: true });
+
+  const adminName = profile?.fullName ?? "Admin";
+  const { totalUsers, totalApiRequests, totalEarning } = overview.data ?? {};
+  const stats: Stat[] = [
+    {
+      title: "Total Users",
+      value: totalUsers?.value.toLocaleString("en-US") ?? "—",
+      trend: totalUsers?.trend ?? [],
+      icon: userIcon,
+      iconClass: "h-[38px]",
+    },
+    {
+      title: "Total API Request",
+      value: totalApiRequests?.value.toLocaleString("en-US") ?? "—",
+      trend: totalApiRequests?.trend ?? [],
+      icon: apiIcon,
+      iconClass: "h-[42px]",
+    },
+    {
+      title: "Total Earning",
+      value: totalEarning ? formatMoney(totalEarning.value, totalEarning.currency) : "—",
+      trend: totalEarning?.trend ?? [],
+      icon: earnIcon,
+      iconClass: "h-[44px]",
+    },
+  ];
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -69,6 +98,9 @@ const Page = () => {
       </p>
 
       {/* ── Stat cards ── */}
+      {!overview.data && overview.error && (
+        <QueryError error={overview.error} onRetry={overview.refetch} />
+      )}
       <div className="mt-5 grid grid-cols-1 gap-[23px] md:grid-cols-3">
         {stats.map((stat) => (
           <div
@@ -87,8 +119,12 @@ const Page = () => {
                   <stop offset="1" stopColor="#7a5c1c" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              <path d={miniArea} fill="url(#miniFill)" />
-              <path d={miniLine} fill="none" stroke="#5f4b1f" strokeWidth="1.2" />
+              {stat.trend.length > 0 && (
+                <>
+                  <path d={`${miniLineOf(stat.trend)} L181,62 L0,62 Z`} fill="url(#miniFill)" />
+                  <path d={miniLineOf(stat.trend)} fill="none" stroke="#5f4b1f" strokeWidth="1.2" />
+                </>
+              )}
             </svg>
 
             {/* icon tile */}
@@ -118,29 +154,50 @@ const Page = () => {
             Recent Activity
           </h2>
 
-          <ul className="absolute left-[17px] right-[16px] top-[57px] m-0 flex list-none flex-col gap-[10px] p-0">
-            {activities.map((item) => (
-              <li
-                key={item.id}
-                className="flex h-[50px] items-center gap-[10px] rounded-[10px] border border-[#333] bg-[#262626] pl-[6px]"
-              >
-                {/* Gemini tile */}
-                <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center gap-[1px] rounded-[8px] bg-[#e6e6e6]">
-                  <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
-                    <defs>
-                      <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stopColor="#4285f4" />
-                        <stop offset="1" stopColor="#9b72cb" />
-                      </linearGradient>
-                    </defs>
-                    <path d="M12 0C12 6.6 17.4 12 24 12C17.4 12 12 17.4 12 24C12 17.4 6.6 12 0 12C6.6 12 12 6.6 12 0Z" fill="url(#gem)" />
-                  </svg>
-                  <span className="text-[6px] font-medium leading-none text-[#333]">Gemini</span>
-                </span>
-                <span className="text-[14px] text-[#b0b0b0]">{item.name}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="absolute bottom-[16px] left-[17px] right-[16px] top-[57px] overflow-y-auto [scrollbar-color:#333_transparent] [scrollbar-width:thin]">
+            {activity.data ? (
+              activity.data.length === 0 ? (
+                <p className="m-0 py-8 text-center text-[12px] text-[#6a6a6a]">No activity yet.</p>
+              ) : (
+                <ul className="m-0 flex list-none flex-col gap-[10px] p-0">
+                  {activity.data.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex h-[50px] shrink-0 items-center gap-[10px] rounded-[10px] border border-[#333] bg-[#262626] pl-[6px] pr-[10px]"
+                    >
+                      {/* Gemini tile */}
+                      <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center gap-[1px] rounded-[8px] bg-[#e6e6e6]">
+                        <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
+                          <defs>
+                            <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+                              <stop offset="0" stopColor="#4285f4" />
+                              <stop offset="1" stopColor="#9b72cb" />
+                            </linearGradient>
+                          </defs>
+                          <path d="M12 0C12 6.6 17.4 12 24 12C17.4 12 12 17.4 12 24C12 17.4 6.6 12 0 12C6.6 12 12 6.6 12 0Z" fill="url(#gem)" />
+                        </svg>
+                        <span className="text-[6px] font-medium leading-none text-[#333]">Gemini</span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] leading-[17px] text-[#b0b0b0]">
+                          {item.label}
+                          {item.status === "failed" && <span className="text-[#e5675d]"> · Failed</span>}
+                        </span>
+                        <span className="block truncate text-[10px] leading-[14px] text-[#6a6a6a]">
+                          {item.provider} · {item.userName ?? "Deleted user"}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-[10px] text-[#6a6a6a]">{timeAgo(item.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : activity.error ? (
+              <QueryError error={activity.error} onRetry={activity.refetch} />
+            ) : (
+              <p className="m-0 py-8 text-center text-[12px] text-[#6a6a6a]">Loading…</p>
+            )}
+          </div>
         </div>
       </div>
     </div>

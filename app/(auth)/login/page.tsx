@@ -4,9 +4,15 @@
 import React, { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { useRouter } from 'next/navigation'
 import { Poppins } from 'next/font/google'
 import logo from '../../assets/Logo/logo.png'
 import bg from '../../assets/Logo/Admin dashboard background.png'
+import { apiSlice } from '../../redux/api/apiSlice'
+import { useLoginMutation } from '../../redux/fetures/auth/authApi'
+import { useDispatch } from 'react-redux'
+import { clearTokens, saveTokens } from '../../lib/authStorage'
+import { getErrorMessage } from '../../lib/apiError'
 
 const poppins = Poppins({
   subsets: ['latin'],
@@ -46,19 +52,29 @@ const Icon = {
 }
 
 const Page = () => {
+  const router = useRouter()
+  const dispatch = useDispatch()
+  const [login, { isLoading: loading }] = useLoginMutation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    setLoading(true)
+    setError('')
+    clearTokens() // a leftover token must not be sent with the login request
     try {
-      // TODO: your existing login logic here
-      console.log({ email, password })
-    } finally {
-      setLoading(false)
+      const { user, tokens } = await login({ email: email.trim(), password }).unwrap()
+      if (user.role !== 'admin') {
+        setError('This account does not have admin access.')
+        return
+      }
+      dispatch(apiSlice.util.resetApiState()) // drop data cached for a previous admin
+      saveTokens(tokens)
+      router.replace('/admin/dashboard')
+    } catch (err) {
+      setError(getErrorMessage(err))
     }
   }
 
@@ -147,11 +163,17 @@ const Page = () => {
               </Link>
             </div>
 
+            {error && (
+              <p role="alert" className="mt-[12px] text-center text-[11px] leading-4 text-[#e5675d]">
+                {error}
+              </p>
+            )}
+
             {/* Submit */}
             <button
               type="submit"
               disabled={loading}
-              className="mt-[37px] block h-[42px] w-full cursor-pointer rounded-[8px] bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] text-[13px] font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
+              className="mt-[24px] block h-[42px] w-full cursor-pointer rounded-[8px] bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] text-[13px] font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
             >
               {loading ? 'Signing in...' : 'Sign In'}
             </button>

@@ -3,69 +3,33 @@
 
 import React, { useId, useMemo, useRef, useState } from "react";
 import { FiChevronDown } from "react-icons/fi";
+import QueryError from "../Common/QueryError";
+import { humanize } from "../../lib/format";
+import {
+  useGetApiUsageQuery,
+  type ApiUsage,
+  type UsagePeriod,
+} from "../../redux/fetures/dashboard/dashboardApi";
 import { smoothPath, type Pt } from "./smoothPath";
-
-// ─── Types ───
-type Period = "Yearly" | "Monthly" | "Weekly";
-
-interface DataPoint {
-  label: string;
-  value: number;
-}
 
 // ─── Geometry (the design's own pixel space, scaled by the SVG viewBox) ───
 const VIEW = { x: 25, y: 240, w: 728, h: 439 };
 const PLOT = { left: 183, right: 717, top: 326, bottom: 625 };
 
-const YEARS = ["2025", "2026"];
-const PERIODS: Period[] = ["Yearly", "Monthly", "Weekly"];
-
-// ─── Sample data (TODO: replace getSeries with your API call) ───
-const BASE: Record<Period, DataPoint[]> = {
-  Yearly: [
-    { label: "Jan", value: 1_000_000 },
-    { label: "Feb", value: 1_600_000 },
-    { label: "Mar", value: 1_000_000 },
-    { label: "Apr", value: 1_750_000 },
-    { label: "May", value: 2_300_000 },
-    { label: "Jun", value: 1_850_000 },
-    { label: "Jul", value: 1_150_000 },
-    { label: "Aug", value: 1_750_000 },
-    { label: "Sep", value: 2_280_000 },
-  ],
-  Monthly: [
-    { label: "1", value: 62_000 },
-    { label: "5", value: 48_000 },
-    { label: "10", value: 85_000 },
-    { label: "15", value: 70_000 },
-    { label: "20", value: 110_000 },
-    { label: "25", value: 92_000 },
-    { label: "30", value: 128_000 },
-  ],
-  Weekly: [
-    { label: "Mon", value: 21_000 },
-    { label: "Tue", value: 34_000 },
-    { label: "Wed", value: 28_000 },
-    { label: "Thu", value: 46_000 },
-    { label: "Fri", value: 52_000 },
-    { label: "Sat", value: 38_000 },
-    { label: "Sun", value: 44_000 },
-  ],
-};
-
-function getSeries(year: string, period: Period): DataPoint[] {
-  const factor = year === "2026" ? 1.06 : 1;
-  return BASE[period].map((d) => ({ ...d, value: Math.round(d.value * factor) }));
-}
+const FIRST_YEAR = 2025;
+const PERIODS: UsagePeriod[] = ["yearly", "monthly", "weekly"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // ─── Helpers ───
 function niceScale(max: number) {
-  const raw = max / 5;
+  const raw = Math.max(max, 5) / 5;
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
-  const top = Math.ceil(max / step) * step;
+  // request counts are whole numbers, so the steps are too
+  const step =
+    [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw && Number.isInteger(s)) ?? 10 * mag;
+  const top = Math.ceil(Math.max(max, 5) / step) * step;
   const ticks: number[] = [];
-  for (let v = 0; v <= top + step / 1000; v += step) ticks.push(v);
+  for (let v = 0; v <= top; v += step) ticks.push(v);
   return { top, ticks };
 }
 
@@ -77,45 +41,51 @@ function formatValue(v: number) {
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-// ─── Component ───
-const ApiUsageChart = () => {
+/** Points up to today; the rest of the current year / month has not happened yet. */
+function pastPoints({ points, timezone }: ApiUsage) {
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const past = points.filter((p) => p.key <= today.slice(0, p.key.length));
+  return past.length ? past : points.slice(0, 1);
+}
+
+// ─── Drawing ───
+const UsagePlot = ({ usage }: { usage: ApiUsage }) => {
   const uid = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
-
-  const [year, setYear] = useState("2025");
-  const [period, setPeriod] = useState<Period>("Yearly");
   const [hover, setHover] = useState<number | null>(null);
 
-  const data = useMemo(() => getSeries(year, period), [year, period]);
+  const data = useMemo(() => pastPoints(usage), [usage]);
+  const { top, ticks } = useMemo(() => niceScale(Math.max(...data.map((d) => d.total))), [data]);
 
-  const { top, ticks } = useMemo(
-    () => niceScale(Math.max(...data.map((d) => d.value))),
-    [data]
-  );
-
-  const stepX = (PLOT.right - PLOT.left) / (data.length - 1);
+  const stepX = (PLOT.right - PLOT.left) / Math.max(usage.points.length - 1, 1);
   const plotH = PLOT.bottom - PLOT.top;
 
-  const points: Pt[] = useMemo(
-    () => data.map((d, i) => [PLOT.left + i * stepX, PLOT.bottom - (d.value / top) * plotH]),
+  const points = useMemo(
+    () => data.map((d, i): Pt => [PLOT.left + i * stepX, PLOT.bottom - (d.total / top) * plotH]),
     [data, stepX, top, plotH]
   );
 
   const line = useMemo(() => smoothPath(points), [points]);
-  const area = `${line} L${PLOT.right},${PLOT.bottom} L${PLOT.left},${PLOT.bottom} Z`;
+  const area = `${line} L${points[points.length - 1][0]},${PLOT.bottom} L${PLOT.left},${PLOT.bottom} Z`;
   const minY = Math.min(...points.map((p) => p[1]));
 
   // Peak is shown by default; hovering moves the tooltip.
-  const peakIdx = data.reduce((best, d, i) => (d.value > data[best].value ? i : best), 0);
-  const active = hover ?? peakIdx;
+  const peakIdx = data.reduce((best, d, i) => (d.total > data[best].total ? i : best), 0);
+  const active = Math.min(hover ?? peakIdx, data.length - 1);
   const [px, py] = points[active];
   const current = data[active];
   const previous = active > 0 ? data[active - 1] : null;
-  const change = previous ? ((current.value - previous.value) / previous.value) * 100 : null;
+  // a change from 0 has no percentage
+  const change = previous?.total ? ((current.total - previous.total) / previous.total) * 100 : null;
 
   const first = data[0];
   const last = data[data.length - 1];
-  const growth = ((last.value - first.value) / first.value) * 100;
+  const growth = first.total && data.length > 1 ? ((last.total - first.total) / first.total) * 100 : null;
 
   // Tooltip box
   const TW = 100;
@@ -129,14 +99,13 @@ const ApiUsageChart = () => {
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
     const x = VIEW.x + ((e.clientX - rect.left) / rect.width) * VIEW.w;
-    const idx = clamp(Math.round((x - PLOT.left) / stepX), 0, data.length - 1);
-    setHover(idx);
+    setHover(clamp(Math.round((x - PLOT.left) / stepX), 0, data.length - 1));
   };
 
-  const animKey = `${year}-${period}`;
+  const animKey = `${usage.period}-${usage.points[0].key}`;
 
   return (
-    <div className="relative aspect-[728/439] w-full overflow-hidden rounded-[14px] border border-[#2c2c2c] bg-[#1b1b1b]">
+    <>
       <style>{`
         @keyframes chartDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
         @keyframes chartFade { from { opacity: 0; } to { opacity: 1; } }
@@ -153,8 +122,8 @@ const ApiUsageChart = () => {
         className="absolute inset-0 h-full w-full"
         style={{ touchAction: "pan-y" }}
         role="img"
-        aria-label={`API usage, ${period.toLowerCase()} view for ${year}. Peak ${formatValue(
-          data[peakIdx].value
+        aria-label={`API usage, ${usage.period} view. Peak ${formatValue(
+          data[peakIdx].total
         )} in ${data[peakIdx].label}.`}
         onPointerMove={handleMove}
         onPointerDown={handleMove}
@@ -202,11 +171,11 @@ const ApiUsageChart = () => {
           );
         })}
 
-        {/* x labels (active one is highlighted) */}
-        {data.map((d, i) => (
+        {/* x labels (active one is highlighted, a full month shows every 5th day) */}
+        {usage.points.map((d, i) => (
           <text
-            key={d.label}
-            x={points[i][0]}
+            key={d.key}
+            x={PLOT.left + i * stepX}
             y="647"
             textAnchor="middle"
             fill={i === active ? "#d6a06f" : "#7d8a9a"}
@@ -214,7 +183,7 @@ const ApiUsageChart = () => {
             fontWeight="500"
             style={{ fontFamily: "var(--font-jura)", transition: "fill .15s" }}
           >
-            {d.label}
+            {usage.points.length <= 12 || i % 5 === 0 ? d.label : ""}
           </text>
         ))}
 
@@ -257,7 +226,7 @@ const ApiUsageChart = () => {
             fontWeight="600"
             style={{ fontFamily: "var(--font-jura)" }}
           >
-            {formatValue(current.value)}
+            {formatValue(current.total)}
           </text>
           <text
             x={tx + TW / 2}
@@ -278,13 +247,9 @@ const ApiUsageChart = () => {
         </g>
       </svg>
 
-      {/* Title */}
-      <h2 className="absolute left-[25px] top-5 m-0 font-[family-name:var(--font-orbitron)] text-[16px] font-medium leading-[18px] text-[#d9d9d9]">
-        API Usages Overview
-      </h2>
-
       {/* Progress summary */}
       <div className="absolute left-[25px] top-[46px] flex items-center gap-2 text-[11px] leading-[14px]">
+        {growth !== null && (
         <span
           className={`rounded-[4px] px-[6px] py-[2px] font-medium ${
             growth >= 0 ? "bg-[#5fbf7a]/15 text-[#5fbf7a]" : "bg-[#e5675d]/15 text-[#e5675d]"
@@ -292,21 +257,88 @@ const ApiUsageChart = () => {
         >
           {growth >= 0 ? "▲" : "▼"} {Math.abs(growth).toFixed(0)}% since {first.label}
         </span>
+        )}
         <span className="text-[#7b8696]">
-          Peak {formatValue(data[peakIdx].value)} · {data[peakIdx].label}
+          Peak {formatValue(data[peakIdx].total)} · {data[peakIdx].label}
         </span>
       </div>
+    </>
+  );
+};
+
+// ─── Component ───
+const ApiUsageChart = () => {
+  const now = new Date();
+  const thisYear = now.getFullYear();
+  const lastMonthOf = (y: number) => (y === thisYear ? now.getMonth() + 1 : 12);
+  const years = Array.from({ length: thisYear - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i);
+
+  const [period, setPeriod] = useState<UsagePeriod>("yearly");
+  const [year, setYear] = useState(thisYear);
+  const [month, setMonth] = useState(now.getMonth() + 1);
+
+  const changeYear = (y: number) => {
+    setYear(y);
+    setMonth((m) => Math.min(m, lastMonthOf(y)));
+  };
+
+  // currentData: never show one period's numbers under another period's name
+  const { currentData: usage, error, refetch } = useGetApiUsageQuery(
+    {
+      period,
+      ...(period !== "weekly" && { year }),
+      ...(period === "monthly" && { month }),
+    },
+    { refetchOnMountOrArgChange: true }
+  );
+
+  return (
+    <div className="relative aspect-[728/439] w-full overflow-hidden rounded-[14px] border border-[#2c2c2c] bg-[#1b1b1b]">
+      {usage ? (
+        <UsagePlot usage={usage} />
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center text-[12px] text-[#6a6a6a]">
+          {error ? <QueryError error={error} onRetry={refetch} /> : "Loading…"}
+        </div>
+      )}
+
+      {/* Title */}
+      <h2 className="absolute left-[25px] top-5 m-0 font-[family-name:var(--font-orbitron)] text-[16px] font-medium leading-[18px] text-[#d9d9d9]">
+        API Usages Overview
+      </h2>
 
       {/* Selects */}
       <div className="absolute right-[15px] top-[15px] flex items-center gap-[10px]">
-        <div className="relative h-[28px] w-[115px]">
+        {period === "monthly" && (
+          <div className="relative h-[28px] w-[80px]">
+            <select
+              value={month}
+              onChange={(e) => setMonth(Number(e.target.value))}
+              aria-label="Month"
+              className="h-full w-full cursor-pointer appearance-none rounded-[4px] border-none bg-[#050505] pl-[10px] text-[12px] text-white outline-none"
+            >
+              {MONTHS.slice(0, lastMonthOf(year)).map((label, i) => (
+                <option key={label} value={i + 1}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <FiChevronDown
+              size={13}
+              className="pointer-events-none absolute right-[8px] top-1/2 -translate-y-1/2 text-[#9a9a9a]"
+            />
+          </div>
+        )}
+        {/* "Weekly" is always the last 7 days, so it has no year */}
+        {period !== "weekly" && (
+        <div className="relative h-[28px] w-[80px]">
           <select
             value={year}
-            onChange={(e) => setYear(e.target.value)}
+            onChange={(e) => changeYear(Number(e.target.value))}
             aria-label="Year"
-            className="h-full w-full cursor-pointer appearance-none rounded-[4px] border-none bg-[#050505] text-center text-[12px] text-white outline-none"
+            className="h-full w-full cursor-pointer appearance-none rounded-[4px] border-none bg-[#050505] pl-[10px] text-[12px] text-white outline-none"
           >
-            {YEARS.map((y) => (
+            {years.map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>
@@ -317,16 +349,17 @@ const ApiUsageChart = () => {
             className="pointer-events-none absolute right-[10px] top-1/2 -translate-y-1/2 text-[#9a9a9a]"
           />
         </div>
-        <div className="relative h-[28px] w-[108px]">
+        )}
+        <div className="relative h-[28px] w-[90px]">
           <select
             value={period}
-            onChange={(e) => setPeriod(e.target.value as Period)}
+            onChange={(e) => setPeriod(e.target.value as UsagePeriod)}
             aria-label="Period"
             className="h-full w-full cursor-pointer appearance-none rounded-[6px] border border-[#2a2a2a] bg-[#121212] pl-[7px] text-[12px] text-white outline-none"
           >
             {PERIODS.map((p) => (
               <option key={p} value={p}>
-                {p}
+                {humanize(p)}
               </option>
             ))}
           </select>

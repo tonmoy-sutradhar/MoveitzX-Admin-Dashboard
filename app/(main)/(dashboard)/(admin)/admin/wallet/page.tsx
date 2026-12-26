@@ -1,9 +1,18 @@
 // app/(main)/(dashboard)/(admin)/admin/wallet/page.tsx
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Orbitron, Jura, Poppins } from "next/font/google";
 import { FiEdit2, FiX } from "react-icons/fi";
+import QueryError from "../../../../../Components/Common/QueryError";
+import { getErrorMessage } from "../../../../../lib/apiError";
+import { formatMoney } from "../../../../../lib/format";
+import {
+  useGetWalletQuery,
+  useUpdatePlansMutation,
+  type Plan,
+  type UpdatePlansBody,
+} from "../../../../../redux/fetures/wallet/walletApi";
 
 const orbitron = Orbitron({
   subsets: ["latin"],
@@ -23,23 +32,21 @@ const poppins = Poppins({
   variable: "--font-poppins",
 });
 
-// ─── Data (replace with API data) ───
-const earnings = {
-  total: 780,
-  lastMonth: 78,
+// ─── What can be edited on each plan (limits come from the API) ───
+interface PlanField {
+  title: string;
+  label: string;
+  field: keyof UpdatePlansBody;
+  min: number;
+  max: number;
+  decimals: 0 | 2;
+}
+
+const planFields: Record<Plan["id"], PlanField> = {
+  free: { title: "Edit Free Trial", label: "Trial length (days)", field: "trialDays", min: 0, max: 30, decimals: 0 },
+  monthly: { title: "Edit Monthly Price", label: "Price (USD / month)", field: "monthlyPriceUsd", min: 0.5, max: 1000, decimals: 2 },
+  yearly: { title: "Edit Yearly Price", label: "Price (USD / year)", field: "yearlyPriceUsd", min: 0.5, max: 10000, decimals: 2 },
 };
-
-const prices = {
-  monthly: 9.99,
-  yearly: 59.99,
-};
-
-// ─── Helpers ───
-const money = (n: number) =>
-  `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
-
-const yearlySavingPercent = Math.round((1 - prices.yearly / (prices.monthly * 12)) * 100);
-const yearlyPerMonth = (prices.yearly / 12).toFixed(2);
 
 // ─── Icons (white, drawn to match the design) ───
 const MoneyBagIcon = () => (
@@ -91,15 +98,11 @@ const earningCard =
 const planCard =
   "relative h-[91px] rounded-[12px] border-[1.5px] border-white/35 bg-[#08151f] pl-[21px] pt-[15px] shadow-[inset_0_0_18px_rgba(165,185,205,0.45)]";
 
-// ─── Edit free-trial modal ───
-interface TrialModalProps {
-  days: number;
-  onClose: () => void;
-  onSave: (days: number) => void;
-}
-
-const TrialModal = ({ days, onClose, onSave }: TrialModalProps) => {
-  const [value, setValue] = useState(String(days));
+// ─── Edit plan modal ───
+const PlanModal = ({ plan, onClose }: { plan: Plan; onClose: () => void }) => {
+  const { title, label, field, min, max, decimals } = planFields[plan.id];
+  const [updatePlans, { isLoading: saving }] = useUpdatePlansMutation();
+  const [value, setValue] = useState(String(plan.id === "free" ? plan.trialDays : plan.priceUsd));
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -118,14 +121,20 @@ const TrialModal = ({ days, onClose, onSave }: TrialModalProps) => {
     };
   }, [onClose]);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const n = Number(value);
-    if (!Number.isInteger(n) || n < 1 || n > 365) {
-      setError("Enter a whole number between 1 and 365.");
+    const validFormat = decimals === 0 ? /^\d+$/ : /^\d+(\.\d{1,2})?$/;
+    if (!validFormat.test(value.trim()) || n < min || n > max) {
+      setError(`Enter a ${decimals === 0 ? "whole number" : "price"} between ${min} and ${max}.`);
       return;
     }
-    onSave(n);
+    try {
+      await updatePlans({ [field]: n }).unwrap();
+      onClose();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
   };
 
   return (
@@ -145,7 +154,7 @@ const TrialModal = ({ days, onClose, onSave }: TrialModalProps) => {
       <form
         role="dialog"
         aria-modal="true"
-        aria-labelledby="trial-modal-title"
+        aria-labelledby="plan-modal-title"
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
         noValidate
@@ -153,10 +162,10 @@ const TrialModal = ({ days, onClose, onSave }: TrialModalProps) => {
       >
         <div className="flex items-center justify-between">
           <h2
-            id="trial-modal-title"
+            id="plan-modal-title"
             className="m-0 font-[family-name:var(--font-orbitron)] text-[16px] font-semibold leading-5 text-white"
           >
-            Edit Free Trial
+            {title}
           </h2>
           <button
             type="button"
@@ -169,18 +178,19 @@ const TrialModal = ({ days, onClose, onSave }: TrialModalProps) => {
         </div>
 
         <label
-          htmlFor="trial-days"
+          htmlFor="plan-value"
           className="mb-[6px] mt-5 block text-[10px] font-semibold uppercase leading-3 tracking-[0.6px] text-[#7b8696]"
         >
-          Trial length (days)
+          {label}
         </label>
         <input
           ref={inputRef}
-          id="trial-days"
+          id="plan-value"
           type="number"
-          inputMode="numeric"
-          min={1}
-          max={365}
+          inputMode={decimals === 0 ? "numeric" : "decimal"}
+          min={min}
+          max={max}
+          step={decimals === 0 ? 1 : 0.01}
           value={value}
           onChange={(e) => {
             setValue(e.target.value);
@@ -200,9 +210,10 @@ const TrialModal = ({ days, onClose, onSave }: TrialModalProps) => {
           </button>
           <button
             type="submit"
-            className="h-[38px] cursor-pointer rounded-[8px] border-none bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] px-5 text-[12px] font-medium text-white transition hover:brightness-110"
+            disabled={saving}
+            className="h-[38px] cursor-pointer rounded-[8px] border-none bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] px-5 text-[12px] font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Save
+            {saving ? "Saving..." : "Save"}
           </button>
         </div>
       </form>
@@ -210,16 +221,49 @@ const TrialModal = ({ days, onClose, onSave }: TrialModalProps) => {
   );
 };
 
+const EditButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    aria-haspopup="dialog"
+    className="absolute right-[17px] top-[15px] flex h-[22px] w-[22px] cursor-pointer items-center justify-center rounded-full border-none bg-[#d1b060] p-0 text-[#2a2410] transition hover:brightness-110"
+  >
+    <FiEdit2 size={11} />
+  </button>
+);
+
+const PlanCard = ({ plan, onEdit }: { plan: Plan; onEdit: () => void }) => (
+  <div className={planCard}>
+    <p className="m-0 text-[15px] font-medium leading-5 text-white">{plan.name}</p>
+    {plan.id === "free" ? (
+      <p className="m-0 mt-[5px] text-[13px] font-semibold leading-[18px] text-white">
+        {plan.trialDays} {plan.trialDays === 1 ? "day" : "days"}
+      </p>
+    ) : (
+      <p className="m-0 mt-[5px] text-[13px] leading-[18px] text-white">
+        <span className="font-semibold">{formatMoney(plan.priceUsd)}/</span>
+        <span className="text-[12px] font-light text-[#d4d4d4]"> {plan.period}</span>
+        {plan.id === "yearly" && plan.savePercent > 0 && (
+          <span className="text-[12px] font-normal text-[#4ade80]"> (Save {plan.savePercent}%)</span>
+        )}
+      </p>
+    )}
+    {plan.id === "yearly" && (
+      <p className="m-0 mt-[5px] text-[11px] font-light leading-4 text-[#9a9a9a]">
+        Only {formatMoney(plan.monthlyEquivalentUsd)}/ month
+      </p>
+    )}
+    <EditButton label={planFields[plan.id].title} onClick={onEdit} />
+  </div>
+);
+
 // ─── Page ───
 const Page = () => {
-  const [trialDays, setTrialDays] = useState(7);
-  const [editingTrial, setEditingTrial] = useState(false);
-
-  const handleSaveTrial = (days: number) => {
-    // TODO: call your API to save the free-trial length
-    setTrialDays(days);
-    setEditingTrial(false);
-  };
+  const { data: wallet, error, refetch } = useGetWalletQuery(undefined, { refetchOnMountOrArgChange: true });
+  const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
+  const closeModal = useCallback(() => setEditingPlan(null), []);
+  const money = (value?: number) => (value === undefined ? "—" : formatMoney(value, wallet?.currency));
 
   return (
     <div
@@ -240,7 +284,7 @@ const Page = () => {
             <MoneyBagIcon />
             <div>
               <p className="m-0 text-[15px] font-normal leading-[22px] text-white">Total Earning</p>
-              <p className="m-0 text-[18px] font-bold leading-[26px] text-white">{money(earnings.total)}</p>
+              <p className="m-0 text-[18px] font-bold leading-[26px] text-white">{money(wallet?.totalEarning)}</p>
             </div>
           </div>
         </div>
@@ -250,7 +294,7 @@ const Page = () => {
             <HandCheckIcon />
             <div>
               <p className="m-0 text-[15px] font-normal leading-[22px] text-white">Last Month Earning</p>
-              <p className="m-0 text-[18px] font-bold leading-[26px] text-white">{money(earnings.lastMonth)}</p>
+              <p className="m-0 text-[18px] font-bold leading-[26px] text-white">{money(wallet?.lastMonthEarning)}</p>
             </div>
           </div>
         </div>
@@ -262,52 +306,23 @@ const Page = () => {
           Subscription
         </header>
 
-        <div className="mt-[13px] grid grid-cols-1 gap-6 px-6 md:grid-cols-3">
-          {/* Free */}
-          <div className={planCard}>
-            <p className="m-0 text-[15px] font-medium leading-5 text-white">Free</p>
-            <p className="m-0 mt-[5px] text-[13px] font-semibold leading-[18px] text-white">
-              {trialDays} {trialDays === 1 ? "day" : "days"}
-            </p>
-            <button
-              type="button"
-              onClick={() => setEditingTrial(true)}
-              aria-label="Edit free trial length"
-              aria-haspopup="dialog"
-              className="absolute bottom-[15px] right-[17px] flex h-[22px] w-[22px] cursor-pointer items-center justify-center rounded-full border-none bg-[#d1b060] p-0 text-[#2a2410] transition hover:brightness-110"
-            >
-              <FiEdit2 size={11} />
-            </button>
-          </div>
-
-          {/* Monthly */}
-          <div className={planCard}>
-            <p className="m-0 text-[15px] font-medium leading-5 text-white">Monthly</p>
-            <p className="m-0 mt-[5px] text-[13px] leading-[18px] text-white">
-              <span className="font-semibold">{money(prices.monthly)}/</span>
-              <span className="text-[12px] font-light text-[#d4d4d4]">month</span>
-            </p>
-          </div>
-
-          {/* Yearly */}
-          <div className={planCard}>
-            <p className="m-0 text-[15px] font-medium leading-5 text-white">Yearly</p>
-            <p className="m-0 mt-[5px] text-[13px] leading-[18px] text-white">
-              <span className="font-semibold">{money(prices.yearly)}/</span>
-              <span className="text-[12px] font-light text-[#d4d4d4]"> year</span>
-              <span className="text-[12px] font-normal text-[#4ade80]"> (Save {yearlySavingPercent}%)</span>
-            </p>
-            <p className="m-0 mt-[5px] text-[11px] font-light leading-4 text-[#9a9a9a]">
-              Only ${yearlyPerMonth}/ month
-            </p>
-          </div>
-        </div>
+        {wallet ? (
+          <>
+            <div className="mt-[13px] grid grid-cols-1 gap-6 px-6 md:grid-cols-3">
+              {wallet.plans.map((plan) => (
+                <PlanCard key={plan.id} plan={plan} onEdit={() => setEditingPlan(plan)} />
+              ))}
+            </div>
+            <p className="m-0 mt-4 px-6 text-[11px] leading-4 text-[#7a7a7a]">{wallet.note}</p>
+          </>
+        ) : error ? (
+          <QueryError error={error} onRetry={refetch} />
+        ) : (
+          <p className="m-0 pt-10 text-center text-[12px] text-[#6a6a6a]">Loading…</p>
+        )}
       </section>
 
-      {/* ── Edit free-trial modal ── */}
-      {editingTrial && (
-        <TrialModal days={trialDays} onClose={() => setEditingTrial(false)} onSave={handleSaveTrial} />
-      )}
+      {editingPlan && <PlanModal key={editingPlan.id} plan={editingPlan} onClose={closeModal} />}
     </div>
   );
 };

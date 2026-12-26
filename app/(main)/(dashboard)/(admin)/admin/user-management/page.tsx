@@ -1,9 +1,23 @@
 // app/(main)/(dashboard)/(admin)/admin/user-management/page.tsx
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Orbitron, Jura } from "next/font/google";
 import { FiSearch, FiX } from "react-icons/fi";
+import Pagination from "../../../../../Components/Common/Pagination";
+import QueryError from "../../../../../Components/Common/QueryError";
+import { useDebouncedValue } from "../../../../../hooks/useDebouncedValue";
+import { getErrorMessage } from "../../../../../lib/apiError";
+import { formatDate, humanize, initialsOf } from "../../../../../lib/format";
+import { photoUrl } from "../../../../../redux/api/baseUrl";
+import {
+  useGetUserDetailsQuery,
+  useGetUsersQuery,
+  useUpdateUserStatusMutation,
+  type SubscriptionStatus,
+  type UserRow,
+  type UserStatusFilter,
+} from "../../../../../redux/fetures/userManagement/userManagementApi";
 
 const orbitron = Orbitron({
   subsets: ["latin"],
@@ -17,66 +31,45 @@ const jura = Jura({
   variable: "--font-jura",
 });
 
-// ─── Types ───
-type Status = "Active" | "Deactivate" | "Free Trial";
-type Filter = "All" | "Active" | "Suspended";
-type Tone = "copper" | "green" | "blue" | "orange" | "purple";
+// ─── Config ───
+const PAGE_SIZE = 10;
 
-interface User {
-  id: string;
-  name: string;
-  email: string;
-  status: Status;
-  tone: Tone;
-  phone: string;
-  plan: string;
-  joined: string;
-  lastActive: string;
-  apiRequests: number;
-}
-
-// ─── Data (replace with API data) ───
-const initialUsers: User[] = [
-  { id: "1", name: "Alex Morgan", email: "alex@email.com", status: "Active", tone: "copper", phone: "+1 202 555 0147", plan: "Pro", joined: "Jan 12, 2026", lastActive: "2 hours ago", apiRequests: 18420 },
-  { id: "2", name: "Ryan Cooper", email: "ryan@email.com", status: "Active", tone: "green", phone: "+1 202 555 0193", plan: "Pro", joined: "Feb 03, 2026", lastActive: "Yesterday", apiRequests: 9310 },
-  { id: "3", name: "James Wilson", email: "james@email.com", status: "Deactivate", tone: "blue", phone: "+1 202 555 0171", plan: "Basic", joined: "Mar 21, 2026", lastActive: "3 weeks ago", apiRequests: 1275 },
-  { id: "4", name: "Sarah Chen", email: "sarah@email.com", status: "Free Trial", tone: "orange", phone: "+1 202 555 0126", plan: "Free Trial", joined: "Nov 14, 2026", lastActive: "5 minutes ago", apiRequests: 340 },
-  { id: "5", name: "Marcus Reed", email: "marcus@email.com", status: "Active", tone: "purple", phone: "+1 202 555 0158", plan: "Enterprise", joined: "Apr 09, 2026", lastActive: "Today", apiRequests: 52960 },
+const FILTERS: { value: UserStatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "suspended", label: "Suspended" },
 ];
 
-const FILTERS: Filter[] = ["All", "Active", "Suspended"];
+const subscriptionLabel: Record<SubscriptionStatus, string> = {
+  none: "No Plan",
+  trialing: "Free Trial",
+  active: "Active",
+  grace_period: "Grace Period",
+  expired: "Expired",
+};
 
 // ─── Styles ───
-const avatarTone: Record<Tone, string> = {
-  copper: "border-[#5c2a3b] bg-[#34161f] text-[#c8956a]",
-  green: "border-[#1f4a3a] bg-[#0f2a22] text-[#2bb27a]",
-  blue: "border-[#1f3a6e] bg-[#121f3d] text-[#3b6fe0]",
-  orange: "border-[#5a3d14] bg-[#2d2010] text-[#e0861e]",
-  purple: "border-[#3b2a72] bg-[#231845] text-[#7a4be0]",
-};
+const avatarTones = [
+  "border-[#5c2a3b] bg-[#34161f] text-[#c8956a]",
+  "border-[#1f4a3a] bg-[#0f2a22] text-[#2bb27a]",
+  "border-[#1f3a6e] bg-[#121f3d] text-[#3b6fe0]",
+  "border-[#5a3d14] bg-[#2d2010] text-[#e0861e]",
+  "border-[#3b2a72] bg-[#231845] text-[#7a4be0]",
+];
 
-const statusColor: Record<Status, string> = {
-  Active: "text-[#10b981]",
-  "Free Trial": "text-[#10b981]",
-  Deactivate: "text-[#6b7280]",
-};
+/** Same user, same colour, on every page. */
+const toneOf = (id: string) => avatarTones[parseInt(id.slice(-4), 16) % avatarTones.length];
 
-const statusBadge: Record<Status, string> = {
-  Active: "bg-[#10b981]/10 text-[#10b981]",
-  "Free Trial": "bg-[#10b981]/10 text-[#10b981]",
-  Deactivate: "bg-white/5 text-[#8a8f98]",
+const statusOf = (user: Pick<UserRow, "isSuspended" | "subscriptionStatus">) => {
+  if (user.isSuspended) return { label: "Suspended", color: "text-[#e5675d]", badge: "bg-[#e5675d]/10 text-[#e5675d]" };
+  const label = subscriptionLabel[user.subscriptionStatus] ?? humanize(user.subscriptionStatus);
+  return ["active", "trialing", "grace_period"].includes(user.subscriptionStatus)
+    ? { label, color: "text-[#10b981]", badge: "bg-[#10b981]/10 text-[#10b981]" }
+    : { label, color: "text-[#6b7280]", badge: "bg-white/5 text-[#8a8f98]" };
 };
 
 // 19px left padding, then columns that start at the design's x positions
 const grid = "grid grid-cols-[334fr_363fr_305fr_134fr] items-center pl-[19px]";
-
-const initialsOf = (name: string) =>
-  name
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
 
 // ─── Small pieces ───
 const Detail = ({ label, value }: { label: string; value: string }) => (
@@ -88,53 +81,174 @@ const Detail = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-// ─── Page ───
-const Page = () => {
-  const [users, setUsers] = useState<User[]>(initialUsers);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("All");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+const Avatar = ({ user, className }: { user: UserRow; className: string }) => {
+  const photo = photoUrl(user.image);
+  return (
+    <span
+      className={`flex shrink-0 items-center justify-center overflow-hidden border font-bold ${toneOf(user.id)} ${className}`}
+    >
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photo} alt="" className="h-full w-full object-cover" />
+      ) : (
+        initialsOf(user.fullName)
+      )}
+    </span>
+  );
+};
+
+// ─── User details modal ───
+const UserModal = ({ user, onClose }: { user: UserRow; onClose: () => void }) => {
+  const { data: details, error, refetch } = useGetUserDetailsQuery(user.id, {
+    refetchOnMountOrArgChange: true,
+  });
+  const [updateStatus, { isLoading: updating, error: updateError }] = useUpdateUserStatusMutation();
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  const selected = users.find((u) => u.id === selectedId) ?? null;
+  // the details are newer than the row that was clicked
+  const isSuspended = details?.profile.isSuspended ?? user.isSuspended;
+  const status = statusOf({
+    isSuspended,
+    subscriptionStatus: details?.subscription.status ?? user.subscriptionStatus,
+  });
 
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return users.filter((u) => {
-      const matchesFilter =
-        filter === "All" ||
-        (filter === "Active" && u.status === "Active") ||
-        (filter === "Suspended" && u.status === "Deactivate");
-      const matchesQuery =
-        !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
-      return matchesFilter && matchesQuery;
-    });
-  }, [users, query, filter]);
-
-  // Esc to close, lock page scroll, focus the close button while the modal is open
+  // Esc to close, lock page scroll, focus the close button
   useEffect(() => {
-    if (!selectedId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelectedId(null);
+      if (e.key === "Escape") onClose();
     };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", onKey);
-    closeRef.current?.focus();
     return () => {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", onKey);
     };
-  }, [selectedId]);
+  }, [onClose]);
 
-  const toggleStatus = (id: string) => {
-    // TODO: call your API to activate / deactivate the user
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === id ? { ...u, status: u.status === "Deactivate" ? "Active" : "Deactivate" } : u
-      )
-    );
-  };
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4"
+      onClick={onClose}
+    >
+      <style>{`
+        @keyframes modalIn {
+          from { opacity: 0; transform: translateY(8px) scale(.98); }
+          to { opacity: 1; transform: none; }
+        }
+        .modal-in { animation: modalIn .18s ease-out both; }
+        @media (prefers-reduced-motion: reduce) { .modal-in { animation: none; } }
+      `}</style>
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="modal-in w-full max-w-[420px] rounded-[18px] border border-[#d6a06f]/40 bg-[#131313] p-6 shadow-[0_20px_60px_rgba(0,0,0,0.6)]"
+      >
+        {/* Header */}
+        <div className="flex items-start gap-3">
+          <Avatar user={user} className="h-[48px] w-[48px] rounded-[12px] text-[15px]" />
+          <div className="min-w-0 flex-1">
+            <h2
+              id="user-modal-title"
+              className="m-0 truncate font-[family-name:var(--font-orbitron)] text-[18px] font-bold leading-5 text-white"
+            >
+              {user.fullName}
+            </h2>
+            <p className="m-0 mt-[2px] truncate text-[13px] font-medium leading-4 text-[#8a8a8a]">
+              {user.email}
+            </p>
+            <span
+              className={`mt-2 inline-block rounded-[5px] px-2 py-[3px] text-[11px] font-bold leading-3 ${status.badge}`}
+            >
+              {status.label}
+            </span>
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#2a2a2e] bg-[#1f1f23] p-0 text-[#9a9a9a] transition-colors hover:text-white"
+          >
+            <FiX size={15} />
+          </button>
+        </div>
+
+        {/* Details */}
+        {details ? (
+          <div className="mt-5 grid grid-cols-2 gap-[10px]">
+            <Detail label="User ID" value={`#${user.id.slice(-6).toUpperCase()}`} />
+            <Detail label="Phone" value={details.profile.phoneNumber || "—"} />
+            <Detail label="Plan" value={details.subscription.plan ? humanize(details.subscription.plan) : "—"} />
+            <Detail
+              label={details.subscription.willRenew ? "Renews" : "Expires"}
+              value={formatDate(details.subscription.expiresAt)}
+            />
+            <Detail label="Joined" value={formatDate(details.profile.joinedAt)} />
+            <Detail label="Goal" value={details.onboarding.goals.map(humanize).join(", ") || "—"} />
+            <Detail label="API requests" value={details.activity.aiRequests.toLocaleString("en-US")} />
+            <Detail label="Meals logged" value={details.activity.mealsLogged.toLocaleString("en-US")} />
+          </div>
+        ) : error ? (
+          <QueryError error={error} onRetry={refetch} />
+        ) : (
+          <p className="m-0 py-10 text-center text-[13px] text-[#6a6a6a]">Loading…</p>
+        )}
+
+        {updateError && (
+          <p role="alert" className="m-0 mt-4 text-[12px] text-[#e5675d]">
+            {getErrorMessage(updateError)}
+          </p>
+        )}
+
+        {/* Actions */}
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-[38px] cursor-pointer rounded-[8px] border border-[#2a2a2e] bg-[#1f1f23] px-5 text-[13px] font-semibold text-[#b8b8b8] transition-colors hover:text-white"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            disabled={updating}
+            onClick={() => updateStatus({ userId: user.id, isSuspended: !isSuspended })}
+            className={`h-[38px] cursor-pointer rounded-[8px] px-5 text-[13px] font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              isSuspended
+                ? "border-none bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] text-white hover:brightness-110"
+                : "border border-[#e5675d]/40 bg-[#e5675d]/10 text-[#e5675d] hover:bg-[#e5675d]/20"
+            }`}
+          >
+            {updating ? "Saving..." : isSuspended ? "Activate user" : "Suspend user"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── Page ───
+const Page = () => {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<UserStatusFilter>("all");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<UserRow | null>(null);
+  const closeModal = useCallback(() => setSelected(null), []);
+
+  const search = useDebouncedValue(query.trim());
+  const { data, error, isFetching, refetch } = useGetUsersQuery(
+    { search, status: filter, page, limit: PAGE_SIZE },
+    { refetchOnMountOrArgChange: true }
+  );
+  const users = data?.users ?? [];
 
   return (
     <div
@@ -158,7 +272,10 @@ const Page = () => {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search users..."
             aria-label="Search users"
             className="h-full w-full rounded-[10px] border border-[#2a2a2a] bg-[#171717] pl-[36px] pr-3 text-[13px] font-medium text-white outline-none transition placeholder:text-[#555] focus:border-[#d6a06f]/60"
@@ -166,12 +283,15 @@ const Page = () => {
         </div>
 
         {FILTERS.map((f) => {
-          const active = filter === f;
+          const active = filter === f.value;
           return (
             <button
-              key={f}
+              key={f.value}
               type="button"
-              onClick={() => setFilter(f)}
+              onClick={() => {
+                setFilter(f.value);
+                setPage(1);
+              }}
               aria-pressed={active}
               className={`h-[36px] cursor-pointer rounded-[8px] px-[16px] text-[12px] transition-colors ${
                 active
@@ -179,7 +299,8 @@ const Page = () => {
                   : "border border-[#2a2a2a] bg-[#181818] font-semibold text-[#9a9a9a] hover:text-white"
               }`}
             >
-              {f}
+              {f.label}
+              {data && ` (${data.counts[f.value]})`}
             </button>
           );
         })}
@@ -200,41 +321,43 @@ const Page = () => {
             </div>
 
             {/* Body */}
-            {visible.length === 0 ? (
+            {error ? (
+              <QueryError error={error} onRetry={refetch} />
+            ) : !data ? (
+              <div className="flex h-[52px] items-center justify-center text-[13px] font-medium text-[#6a6a6a]">
+                Loading…
+              </div>
+            ) : users.length === 0 ? (
               <div className="flex h-[52px] items-center justify-center text-[13px] font-medium text-[#6a6a6a]">
                 No users found.
               </div>
             ) : (
-              visible.map((user, i) => (
+              users.map((user, i) => (
                 <div
                   key={user.id}
-                  className={`${grid} h-[52px] ${
-                    i !== visible.length - 1 ? "border-b border-[#232323]" : ""
+                  className={`${grid} h-[52px] transition-opacity ${isFetching ? "opacity-60" : ""} ${
+                    i !== users.length - 1 ? "border-b border-[#232323]" : ""
                   }`}
                 >
                   {/* User */}
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[7px] border text-[10px] font-bold ${avatarTone[user.tone]}`}
-                    >
-                      {initialsOf(user.name)}
-                    </span>
-                    <span className="text-[13px] font-bold text-white">{user.name}</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Avatar user={user} className="h-[28px] w-[28px] rounded-[7px] text-[10px]" />
+                    <span className="truncate pr-3 text-[13px] font-bold text-white">{user.fullName}</span>
                   </div>
 
                   {/* Email */}
-                  <span className="text-[13px] font-medium text-[#8a8a8a]">{user.email}</span>
+                  <span className="truncate pr-3 text-[13px] font-medium text-[#8a8a8a]">{user.email}</span>
 
                   {/* Status */}
-                  <span className={`pl-[7px] text-[12px] font-bold ${statusColor[user.status]}`}>
-                    {user.status}
+                  <span className={`pl-[7px] text-[12px] font-bold ${statusOf(user).color}`}>
+                    {statusOf(user).label}
                   </span>
 
                   {/* Action */}
                   <div>
                     <button
                       type="button"
-                      onClick={() => setSelectedId(user.id)}
+                      onClick={() => setSelected(user)}
                       aria-haspopup="dialog"
                       className="inline-flex h-[28px] w-[52px] cursor-pointer items-center justify-center rounded-[6px] border border-[#333] bg-[#262626] p-0 text-[12px] font-bold text-[#cfcfcf] transition-colors hover:border-[#d6a06f]/60 hover:text-white"
                     >
@@ -248,96 +371,9 @@ const Page = () => {
         </div>
       </div>
 
-      {/* ── User details modal ── */}
-      {selected && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4"
-          onClick={() => setSelectedId(null)}
-        >
-          <style>{`
-            @keyframes modalIn {
-              from { opacity: 0; transform: translateY(8px) scale(.98); }
-              to { opacity: 1; transform: none; }
-            }
-            .modal-in { animation: modalIn .18s ease-out both; }
-            @media (prefers-reduced-motion: reduce) { .modal-in { animation: none; } }
-          `}</style>
+      {data && <Pagination page={page} totalPages={data.totalPages} onChange={setPage} />}
 
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="user-modal-title"
-            onClick={(e) => e.stopPropagation()}
-            className="modal-in w-full max-w-[420px] rounded-[18px] border border-[#d6a06f]/40 bg-[#131313] p-6 shadow-[0_20px_60px_rgba(0,0,0,0.6)]"
-          >
-            {/* Header */}
-            <div className="flex items-start gap-3">
-              <span
-                className={`flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-[12px] border text-[15px] font-bold ${avatarTone[selected.tone]}`}
-              >
-                {initialsOf(selected.name)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <h2
-                  id="user-modal-title"
-                  className="m-0 truncate font-[family-name:var(--font-orbitron)] text-[18px] font-bold leading-5 text-white"
-                >
-                  {selected.name}
-                </h2>
-                <p className="m-0 mt-[2px] truncate text-[13px] font-medium leading-4 text-[#8a8a8a]">
-                  {selected.email}
-                </p>
-                <span
-                  className={`mt-2 inline-block rounded-[5px] px-2 py-[3px] text-[11px] font-bold leading-3 ${statusBadge[selected.status]}`}
-                >
-                  {selected.status}
-                </span>
-              </div>
-              <button
-                ref={closeRef}
-                type="button"
-                onClick={() => setSelectedId(null)}
-                aria-label="Close"
-                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#2a2a2e] bg-[#1f1f23] p-0 text-[#9a9a9a] transition-colors hover:text-white"
-              >
-                <FiX size={15} />
-              </button>
-            </div>
-
-            {/* Details */}
-            <div className="mt-5 grid grid-cols-2 gap-[10px]">
-              <Detail label="User ID" value={`#${selected.id.padStart(4, "0")}`} />
-              <Detail label="Phone" value={selected.phone} />
-              <Detail label="Plan" value={selected.plan} />
-              <Detail label="Joined" value={selected.joined} />
-              <Detail label="API requests" value={selected.apiRequests.toLocaleString("en-US")} />
-              <Detail label="Last active" value={selected.lastActive} />
-            </div>
-
-            {/* Actions */}
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setSelectedId(null)}
-                className="h-[38px] cursor-pointer rounded-[8px] border border-[#2a2a2e] bg-[#1f1f23] px-5 text-[13px] font-semibold text-[#b8b8b8] transition-colors hover:text-white"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleStatus(selected.id)}
-                className={`h-[38px] cursor-pointer rounded-[8px] px-5 text-[13px] font-bold transition ${
-                  selected.status === "Deactivate"
-                    ? "border-none bg-gradient-to-br from-[#f2cba3] via-[#cf9d73] to-[#a2704a] text-white hover:brightness-110"
-                    : "border border-[#e5675d]/40 bg-[#e5675d]/10 text-[#e5675d] hover:bg-[#e5675d]/20"
-                }`}
-              >
-                {selected.status === "Deactivate" ? "Activate user" : "Deactivate user"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {selected && <UserModal user={selected} onClose={closeModal} />}
     </div>
   );
 };

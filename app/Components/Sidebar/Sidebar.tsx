@@ -4,13 +4,16 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Jura } from "next/font/google";
 import type { IconType } from "react-icons";
 import { RxCross1 } from "react-icons/rx";
 import { FiUsers, FiFileText, FiCreditCard, FiSettings, FiLogOut } from "react-icons/fi";
 import { LuLayoutGrid, LuMonitorPlay } from "react-icons/lu";
 import logo from "../../assets/Logo/logo.png";
+import { useLogout } from "../../hooks/useLogout";
+import { humanize, initialsOf } from "../../lib/format";
+import { useGetMyProfileQuery } from "../../redux/fetures/profile/profileApi";
 // import { disconnectSocket } from "@/lib/socket"; // <- your existing import path
 
 const jura = Jura({
@@ -28,8 +31,6 @@ interface NavItem {
 interface SidebarProps {
   isSidebarOpen: boolean;
   toggleSidebar: () => void;
-  userName?: string;
-  userRole?: string;
 }
 
 interface SidebarContentProps {
@@ -82,12 +83,7 @@ const NavList = ({ onItemClick }: { onItemClick?: () => void }) => {
 
 // ─── Sidebar Inner Content ───
 const SidebarContent = ({ onLogout, onItemClick, userName, userRole }: SidebarContentProps) => {
-  const initials = userName
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const initials = initialsOf(userName);
 
   return (
     <div className="flex h-full flex-col bg-[#0a0a0a]">
@@ -133,24 +129,16 @@ const SidebarContent = ({ onLogout, onItemClick, userName, userRole }: SidebarCo
 const Sidebar = ({
   isSidebarOpen,
   toggleSidebar,
-  userName = "Admin User",
-  userRole = "Super Admin",
 }: SidebarProps) => {
-  const router = useRouter();
+  const logout = useLogout();
+  const { data: profile } = useGetMyProfileQuery();
+  const userName = profile?.fullName ?? "Admin";
+  const userRole = humanize(profile?.role ?? "admin");
   const [showModal, setShowModal] = useState(false);
 
   const handleLogout = () => {
-    // disconnectSocket();
-
-    localStorage.removeItem("token");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("refreshToken");
-    sessionStorage.removeItem("user");
-
     setShowModal(false);
-    router.push("/admin/login");
+    void logout();
   };
 
   return (

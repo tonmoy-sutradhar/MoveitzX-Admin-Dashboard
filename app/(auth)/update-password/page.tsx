@@ -6,6 +6,9 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Poppins } from 'next/font/google'
 import bg from '../../assets/Logo/Admin dashboard background.png'
+import { useResetPasswordMutation } from '../../redux/fetures/auth/authApi'
+import { getErrorMessage } from '../../lib/apiError'
+import { clearResetToken, getResetToken } from '../../lib/authStorage'
 
 const poppins = Poppins({
   subsets: ['latin'],
@@ -48,7 +51,7 @@ const Page = () => {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [resetPassword, { isLoading: loading }] = useResetPasswordMutation()
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -56,13 +59,22 @@ const Page = () => {
       setError('Passwords do not match.')
       return
     }
+    if (!/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
+      setError('Password must contain at least 1 letter and 1 number.')
+      return
+    }
+    const resetToken = getResetToken()
+    if (!resetToken) {
+      setError('Your reset session has expired. Please request a new code.')
+      return
+    }
     setError('')
-    setLoading(true)
     try {
-      // TODO: your API call to reset the password
-      router.push('/login')
-    } finally {
-      setLoading(false)
+      await resetPassword({ resetToken, password, confirmPassword }).unwrap()
+      clearResetToken()
+      router.replace('/login')
+    } catch (err) {
+      setError(getErrorMessage(err))
     }
   }
 

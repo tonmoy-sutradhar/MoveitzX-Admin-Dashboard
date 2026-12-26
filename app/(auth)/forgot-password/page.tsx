@@ -8,6 +8,8 @@ import { useRouter } from 'next/navigation'
 import { Poppins } from 'next/font/google'
 import logo from '../../assets/Logo/logo.png'
 import bg from '../../assets/Logo/Admin dashboard background.png'
+import { useForgotPasswordMutation } from '../../redux/fetures/auth/authApi'
+import { getErrorMessage } from '../../lib/apiError'
 
 const poppins = Poppins({
   subsets: ['latin'],
@@ -24,16 +26,17 @@ const MailIcon = (
 const Page = () => {
   const router = useRouter()
   const [email, setEmail] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [forgotPassword, { isLoading: loading }] = useForgotPasswordMutation()
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    setLoading(true)
+    setError('')
     try {
-      // TODO: your API call to send the verification code
-      router.push(`/verify-otp?email=${encodeURIComponent(email)}`)
-    } finally {
-      setLoading(false)
+      await forgotPassword({ email: email.trim() }).unwrap()
+      router.push(`/verify-otp?email=${encodeURIComponent(email.trim())}`)
+    } catch (err) {
+      setError(getErrorMessage(err))
     }
   }
 
@@ -86,6 +89,12 @@ const Page = () => {
                 className="block h-[42px] w-full rounded-[10px] border border-transparent bg-[#1f1f23] pl-[38px] pr-4 text-[11px] text-white outline-none transition placeholder:text-[#6f6f75] focus:border-[#c8956a]/60"
               />
             </div>
+
+            {error && (
+              <p role="alert" className="mt-[12px] text-[11px] leading-4 text-[#e5675d]">
+                {error}
+              </p>
+            )}
 
             {/* Submit */}
             <button

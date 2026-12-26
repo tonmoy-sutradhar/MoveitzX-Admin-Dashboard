@@ -2,11 +2,14 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { Poppins } from "next/font/google";
-import { FiMenu, FiLogOut, FiUser, FiSearch, FiBell } from "react-icons/fi";
-// import { disconnectSocket } from "@/lib/socket";
+import { FiMenu, FiLogOut, FiUser, FiSearch } from "react-icons/fi";
+import NotificationBell from "./NotificationBell";
+import { useLogout } from "../../hooks/useLogout";
+import { humanize, initialsOf } from "../../lib/format";
+import { photoUrl } from "../../redux/api/baseUrl";
+import { useGetMyProfileQuery } from "../../redux/fetures/profile/profileApi";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -21,53 +24,38 @@ const titles: { path: string; title: string }[] = [
   { path: "/admin/videos-management", title: "Videos Management" },
   { path: "/admin/wallet", title: "Wallet" },
   { path: "/admin/settings", title: "Settings" },
-  { path: "/admin/my-profile", title: "My Profile" },
 ];
 
 interface DashboardHeaderProps {
   toggleSidebar: () => void;
   showTitle?: boolean;
-  hasNotification?: boolean;
 }
 
 const DashboardHeader = ({
   toggleSidebar,
   showTitle = false,
-  hasNotification = true,
 }: DashboardHeaderProps) => {
   const router = useRouter();
   const pathname = usePathname();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [query, setQuery] = useState("");
 
-  // TODO: replace with real user data from auth/profile API
-  const user: { fullName: string; role: string; profileImageUrl: string | null } = {
-    fullName: "Admin User",
-    role: "Administrator",
-    profileImageUrl: null,
+  const logout = useLogout();
+  const { data: profile } = useGetMyProfileQuery();
+  const user = {
+    fullName: profile?.fullName ?? "Admin",
+    role: humanize(profile?.role ?? "admin"),
+    profileImageUrl: photoUrl(profile?.image),
   };
-
-  const initials = user.fullName
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const initials = initialsOf(user.fullName);
 
   const currentTitle =
     titles.find((item) => pathname === item.path || pathname.startsWith(item.path + "/"))?.title ??
     "Dashboard";
 
   const handleLogout = () => {
-    // disconnectSocket();
-
-    localStorage.removeItem("token");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("refreshToken");
-    sessionStorage.removeItem("user");
-    router.push("/");
+    setDropdownOpen(false);
+    void logout();
   };
 
   return (
@@ -108,16 +96,7 @@ const DashboardHeader = ({
         </div>
 
         {/* Notifications */}
-        <button
-          type="button"
-          aria-label="Notifications"
-          className="relative flex h-9 w-[37px] cursor-pointer items-center justify-center rounded-[8px] border border-[#2a2a2a] bg-[#1a1a1a] p-0 text-[#9a9a9a] transition-colors hover:text-white"
-        >
-          <FiBell size={16} />
-          {hasNotification && (
-            <span className="absolute right-[11px] top-[8px] h-[5px] w-[5px] rounded-full bg-[#ff3b6b]" />
-          )}
-        </button>
+        <NotificationBell />
 
         {/* Profile */}
         <div className="relative">
@@ -128,13 +107,8 @@ const DashboardHeader = ({
           >
             {user.profileImageUrl ? (
               <span className="block h-[34px] w-[34px] overflow-hidden rounded-[8px] border border-[#d6a06f]/60">
-                <Image
-                  src={user.profileImageUrl}
-                  alt={user.fullName}
-                  width={34}
-                  height={34}
-                  className="h-full w-full object-cover"
-                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={user.profileImageUrl} alt={user.fullName} className="h-full w-full object-cover" />
               </span>
             ) : (
               <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[8px] border border-[#d6a06f]/60 bg-[#1c1812] text-[11px] font-semibold text-[#d6a85a]">
@@ -160,7 +134,7 @@ const DashboardHeader = ({
                   type="button"
                   onClick={() => {
                     setDropdownOpen(false);
-                    router.push("/admin/my-profile");
+                    router.push("/admin/settings");
                   }}
                   className="flex w-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-2 text-left text-[12px] text-[#b8b8b8] hover:bg-white/5 hover:text-white"
                 >

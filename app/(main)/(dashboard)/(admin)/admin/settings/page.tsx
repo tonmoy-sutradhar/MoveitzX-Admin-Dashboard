@@ -1,9 +1,8 @@
 // app/(main)/(dashboard)/(admin)/admin/settings/page.tsx
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { Jura } from "next/font/google";
 import type { IconType } from "react-icons";
 import {
@@ -13,7 +12,6 @@ import {
   FiEdit2,
   FiFileText,
   FiHelpCircle,
-  FiInfo,
   FiLock,
   FiLogOut,
   FiShield,
@@ -21,8 +19,26 @@ import {
 } from "react-icons/fi";
 import bannerImg from "../../../../../assets/image/Container.png";
 import RichTextEditor, { ProseStyles } from "../../../../../Components/Settings/RichTextEditor";
-import { useSettingsDoc, type SettingsDocKey } from "../../../../../lib/settingsContentStore";
-// import { disconnectSocket } from "@/lib/socket";
+import QueryError from "../../../../../Components/Common/QueryError";
+import { useLogout } from "../../../../../hooks/useLogout";
+import { getErrorMessage } from "../../../../../lib/apiError";
+import { formatDate, humanize } from "../../../../../lib/format";
+import { sanitizeHtml } from "../../../../../lib/sanitizeHtml";
+import { photoUrl } from "../../../../../redux/api/baseUrl";
+import { useChangePasswordMutation } from "../../../../../redux/fetures/auth/authApi";
+import {
+  useGetContentPageQuery,
+  useGetSupportInfoQuery,
+  useUpdateContentPageMutation,
+  useUpdateSupportInfoMutation,
+  type ContentType,
+} from "../../../../../redux/fetures/content/contentApi";
+import {
+  useGetMyProfileQuery,
+  useUpdateMyPhotoMutation,
+  useUpdateMyProfileMutation,
+  type AdminProfile,
+} from "../../../../../redux/fetures/profile/profileApi";
 
 const jura = Jura({
   subsets: ["latin"],
@@ -31,27 +47,6 @@ const jura = Jura({
 
 // ─── Types ───
 type Tab = "profile" | "password" | "support" | "legal" | "privacy" | "terms";
-
-interface ProfileData {
-  name: string;
-  email: string;
-  phone: string;
-  role: string;
-  status: string;
-  lastLogin: string;
-  created: string;
-}
-
-// ─── Static data (replace with API data) ───
-const initialProfile: ProfileData = {
-  name: "Admin User",
-  email: "admin@moveitzx.com",
-  phone: "(512) 555-0100",
-  role: "System Administrator",
-  status: "Active",
-  lastLogin: "Today, 9:42 AM",
-  created: "Jan 12, 2026",
-};
 
 const navItems: { key: Tab; label: string; icon: IconType }[] = [
   { key: "profile", label: "Profile", icon: FiUser },
@@ -155,45 +150,118 @@ const PasswordField = ({ id, label, value, onChange }: PasswordFieldProps) => {
  
 // ═══════════════════════════ Panels ═══════════════════════════
 
-// ─── Profile (view + edit) ───
-interface ProfilePanelProps {
-  profile: ProfileData; 
-  setProfile: React.Dispatch<React.SetStateAction<ProfileData>>;
-}
+// ─── Loading / failed state shared by the panels ───
+const PanelStatus = ({ error, onRetry }: { error: unknown; onRetry: () => void }) => (
+  <div className={`${cardClass} flex min-h-[160px] items-center justify-center px-[20px]`}>
+    {error ? (
+      <QueryError error={error} onRetry={onRetry} />
+    ) : (
+      <p className="m-0 text-[12px] text-[#6a6a6a]">Loading…</p>
+    )}
+  </div>
+);
 
-const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
+const ErrorText = ({ children }: { children: string }) =>
+  children ? (
+    <p role="alert" className="m-0 mt-[10px] text-[12px] text-[#e5675d]">
+      {children}
+    </p>
+  ) : null;
+
+/** "Updated successfully" text that disappears by itself. */
+const useToast = () => {
+  const [toast, setToast] = useState("");
+  const timer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    },
+    []
+  );
+  const show = (text: string) => {
+    if (timer.current) window.clearTimeout(timer.current);
+    setToast(text);
+    timer.current = window.setTimeout(() => setToast(""), 2500);
+  };
+  return { toast, show };
+};
+
+const Toast = ({ text }: { text: string }) =>
+  text ? <p role="status" className="m-0 mt-[10px] text-[12px] font-medium text-[#d6a06f]">{text}</p> : null;
+
+// ─── Profile (view + edit) ───
+const MAX_PHOTO_MB = 10;
+
+const ProfilePanel = () => {
+  const { data: profile, error, refetch } = useGetMyProfileQuery();
+  if (!profile) return <PanelStatus error={error} onRetry={refetch} />;
+  return <ProfileCard profile={profile} />;
+};
+
+const ProfileCard = ({ profile }: { profile: AdminProfile }) => {
   const [editing, setEditing] = useState(false);
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ name: "", phone: "", email: "" });
-  const [loading, setLoading] = useState(false);
+  const [draft, setDraft] = useState({ fullName: "", phoneNumber: "", address: "" });
+  const [error, setError] = useState("");
+  const [updateProfile, { isLoading: saving }] = useUpdateMyProfileMutation();
+  const [updatePhoto, { isLoading: uploading }] = useUpdateMyPhotoMutation();
   const fileRef = useRef<HTMLInputElement>(null);
+  const photo = photoUrl(profile.image);
+  const role = humanize(profile.role);
 
   const startEdit = () => {
-    setDraft({ name: profile.name, phone: profile.phone, email: profile.email });
+    setDraft({
+      fullName: profile.fullName,
+      phoneNumber: profile.phoneNumber ?? "",
+      address: profile.address ?? "",
+    });
+    setError("");
     setEditing(true);
   };
 
-  const pickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    // TODO: upload the file to your API
-    setPhoto(URL.createObjectURL(file));
+    if (file.size > MAX_PHOTO_MB * 1024 * 1024) {
+      setError(`Photo must be ${MAX_PHOTO_MB} MB or smaller.`);
+      return;
+    }
+    setError("");
+    try {
+      await updatePhoto(file).unwrap();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
   };
 
   const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setLoading(true);
+    const fullName = draft.fullName.trim();
+    if (!fullName) {
+      setError("Full name is required.");
+      return;
+    }
+    setError("");
     try {
-      // TODO: call your API, then open the verification step (OTP) if email / phone changed
-      setProfile((p) => ({ ...p, ...draft }));
+      await updateProfile({
+        fullName,
+        phoneNumber: draft.phoneNumber.trim(),
+        address: draft.address.trim(),
+      }).unwrap();
       setEditing(false);
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
   };
 
   const photoInput = (
-    <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} className="hidden" />
+    <input
+      ref={fileRef}
+      type="file"
+      accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+      onChange={pickPhoto}
+      className="hidden"
+    />
   );
 
   // ── Edit mode ──
@@ -204,9 +272,9 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
 
         <div className="mt-[10px] flex items-center gap-[10px]">
           <Avatar size={46} photo={photo} />
-          <button type="button" onClick={() => fileRef.current?.click()} className={outlineBtn}>
+          <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className={outlineBtn}>
             <FiCamera size={13} />
-            Change Photo
+            {uploading ? "Uploading..." : "Change Photo"}
           </button>
           {photoInput}
         </div>
@@ -216,8 +284,9 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
             <label htmlFor="name" className={labelClass}>Full name</label>
             <input
               id="name"
-              value={draft.name}
-              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+              value={draft.fullName}
+              maxLength={100}
+              onChange={(e) => setDraft((d) => ({ ...d, fullName: e.target.value }))}
               required
               className={inputClass}
             />
@@ -228,48 +297,46 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
             <input
               id="phone"
               type="tel"
-              value={draft.phone}
-              onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))}
-              required
+              value={draft.phoneNumber}
+              maxLength={30}
+              onChange={(e) => setDraft((d) => ({ ...d, phoneNumber: e.target.value }))}
               className={inputClass}
             />
-            <p className="m-0 mt-[5px] text-[10px] leading-[13px] text-[#6a6a6a]">
-              Changing your phone requires verification.
-            </p>
           </div>
 
           <div>
             <label htmlFor="email" className={labelClass}>Email address</label>
-            <input
-              id="email"
-              type="email"
-              value={draft.email}
-              onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
-              required
-              className={inputClass}
-            />
+            <input id="email" type="email" value={profile.email} readOnly className={inputClass} />
             <p className="m-0 mt-[5px] text-[10px] leading-[13px] text-[#6a6a6a]">
-              We will send a verification code to this email.
+              The login email can&apos;t be changed here.
             </p>
           </div>
 
           <div>
+            <label htmlFor="address" className={labelClass}>Address</label>
+            <input
+              id="address"
+              value={draft.address}
+              maxLength={300}
+              onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))}
+              className={inputClass}
+            />
+          </div>
+
+          <div>
             <label htmlFor="role" className={labelClass}>Role</label>
-            <input id="role" value={profile.role} readOnly className={inputClass} />
+            <input id="role" value={role} readOnly className={inputClass} />
           </div>
         </div>
 
-        <p className="m-0 mt-[12px] flex items-center gap-[6px] text-[10px] text-[#d6a06f]">
-          <FiInfo size={12} />
-          Flow: Edit → Enter new information → Verification → Updated
-        </p>
+        <ErrorText>{error}</ErrorText>
 
         <div className="mt-[10px] flex justify-end gap-[10px]">
           <button type="button" onClick={() => setEditing(false)} className={outlineBtn}>
             Cancel
           </button>
-          <button type="submit" disabled={loading} className={primaryBtn}>
-            {loading ? "Saving..." : "Save & Verify"}
+          <button type="submit" disabled={saving} className={primaryBtn}>
+            {saving ? "Saving..." : "Save"}
           </button>
         </div>
       </form>
@@ -283,18 +350,18 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
         <div className="flex items-center gap-[16px]">
           <Avatar size={66} photo={photo} />
           <div>
-            <h2 className="m-0 text-[20px] font-semibold leading-[24px] text-white">{profile.name}</h2>
-            <p className="m-0 mt-[2px] text-[12px] leading-[16px] text-[#8a8a8a]">{profile.role}</p>
+            <h2 className="m-0 text-[20px] font-semibold leading-[24px] text-white">{profile.fullName}</h2>
+            <p className="m-0 mt-[2px] text-[12px] leading-[16px] text-[#8a8a8a]">{role}</p>
             <div className="mt-[4px]">
-              <ActiveBadge text={profile.status} />
+              <ActiveBadge text="Active" />
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-[16px]">
-          <button type="button" onClick={() => fileRef.current?.click()} className={outlineBtn}>
+          <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className={outlineBtn}>
             <FiCamera size={13} />
-            Change Photo
+            {uploading ? "Uploading..." : "Change Photo"}
           </button>
           {photoInput}
           <button type="button" onClick={startEdit} className={primaryBtn}>
@@ -304,22 +371,24 @@ const ProfilePanel = ({ profile, setProfile }: ProfilePanelProps) => {
         </div>
       </div>
 
+      <ErrorText>{error}</ErrorText>
+
       <div className={`${cardClass} px-[20px] pb-[10px] pt-[17px]`}>
         <h2 className={titleClass}>Profile information</h2>
 
         <div className="mt-[8px] grid grid-cols-1 gap-x-[20px] md:grid-cols-2">
-          <Info label="Full name">{profile.name}</Info>
+          <Info label="Full name">{profile.fullName}</Info>
           <Info label="Email address">{profile.email}</Info>
-          <Info label="Phone number">{profile.phone}</Info>
-          <Info label="Admin role">{profile.role}</Info>
+          <Info label="Phone number">{profile.phoneNumber || "—"}</Info>
+          <Info label="Admin role">{role}</Info>
           <Info label="Account status" border={false}>
-            <ActiveBadge text={profile.status} />
+            <ActiveBadge text="Active" />
           </Info>
-          <Info label="Last login" border={false}>{profile.lastLogin}</Info>
+          <Info label="Address" border={false}>{profile.address || "—"}</Info>
         </div>
 
         <div className="mt-[2px] border-t border-[#2a2a2a]">
-          <Info label="Account created" border={false}>{profile.created}</Info>
+          <Info label="Account created" border={false}>{formatDate(profile.createdAt)}</Info>
         </div>
       </div>
     </div>
@@ -332,7 +401,8 @@ const PasswordPanel = () => {
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [changePassword, { isLoading: loading }] = useChangePasswordMutation();
+  const { toast, show } = useToast();
 
   const allMet = passwordRules.every((r) => r.test(next));
 
@@ -350,12 +420,12 @@ const PasswordPanel = () => {
     if (next !== confirm) return setError("Passwords do not match.");
 
     setError("");
-    setLoading(true);
     try {
-      // TODO: call your API to change the password
+      await changePassword({ oldPassword: current, newPassword: next, confirmPassword: confirm }).unwrap();
       reset();
-    } finally {
-      setLoading(false);
+      show("Password changed successfully");
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
   };
 
@@ -388,7 +458,8 @@ const PasswordPanel = () => {
         </ul>
       </div>
 
-      {error && <p className="m-0 mt-[10px] text-[12px] text-[#e5675d]">{error}</p>}
+      <ErrorText>{error}</ErrorText>
+      <Toast text={toast} />
 
       <div className="mt-[11px] flex justify-end gap-[10px]">
         <button type="button" onClick={reset} className={outlineBtn}>
@@ -402,59 +473,139 @@ const PasswordPanel = () => {
   );
 };
 
-// ─── Editable content panels (Support / Legal / Privacy / Terms) ───
-interface ContentPanelProps {
-  docKey: SettingsDocKey;
-  title: string;
-}
-
-const ContentPanel = ({ docKey, title }: ContentPanelProps) => {
-  const { doc, ready, save } = useSettingsDoc(docKey);
+// ─── Support & Help (email + phone shown in the app) ───
+const SupportPanel = () => {
+  const { data: support, error: loadError, refetch } = useGetSupportInfoQuery();
+  const [updateSupport, { isLoading: saving }] = useUpdateSupportInfoMutation();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState("");
-  const toastTimer = useRef<number | null>(null);
+  const [draft, setDraft] = useState({ email: "", phoneNumber: "" });
+  const [error, setError] = useState("");
+  const { toast, show } = useToast();
 
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    };
-  }, []);
+  if (!support) return <PanelStatus error={loadError} onRetry={refetch} />;
 
   const startEdit = () => {
-    setDraft(doc.content);
+    setDraft({ email: support.email ?? "", phoneNumber: support.phoneNumber ?? "" });
+    setError("");
     setEditing(true);
-    setToast("");
   };
 
-  const cancelEdit = () => {
-    setDraft(doc.content);
-    setEditing(false);
-    setToast("");
-  };
-
-  const handleUpdate = async () => {
-    setLoading(true);
+  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError("");
     try {
-      // TODO: replace with your API mutation when the backend is ready
-      await new Promise((r) => setTimeout(r, 350));
-      save(draft);
+      await updateSupport({ email: draft.email.trim(), phoneNumber: draft.phoneNumber.trim() }).unwrap();
       setEditing(false);
-      setToast("Updated successfully");
-      toastTimer.current = window.setTimeout(() => setToast(""), 2500);
-    } finally {
-      setLoading(false);
+      show("Updated successfully");
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
   };
 
-  if (!ready) {
+  if (editing) {
     return (
-      <div className={`${cardClass} flex h-[160px] items-center justify-center px-[20px]`}>
-        <p className="m-0 text-[12px] text-[#6a6a6a]">Loading…</p>
-      </div>
+      <form onSubmit={handleSave} className={`${cardClass} px-[20px] pb-[20px] pt-[20px]`}>
+        <h2 className={titleClass}>Edit Support & Help</h2>
+        <div className="mt-[12px] grid grid-cols-1 gap-[10px] md:grid-cols-2">
+          <div>
+            <label htmlFor="support-email" className={labelClass}>Support email</label>
+            <input
+              id="support-email"
+              type="email"
+              required
+              value={draft.email}
+              onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="support-phone" className={labelClass}>Support phone</label>
+            <input
+              id="support-phone"
+              type="tel"
+              required
+              minLength={5}
+              maxLength={25}
+              value={draft.phoneNumber}
+              onChange={(e) => setDraft((d) => ({ ...d, phoneNumber: e.target.value }))}
+              className={inputClass}
+            />
+          </div>
+        </div>
+        <ErrorText>{error}</ErrorText>
+        <div className="mt-[14px] flex justify-end gap-[10px]">
+          <button type="button" onClick={() => setEditing(false)} className={outlineBtn}>
+            Cancel
+          </button>
+          <button type="submit" disabled={saving} className={primaryBtn}>
+            {saving ? "Updating..." : "Update"}
+          </button>
+        </div>
+      </form>
     );
   }
+
+  return (
+    <div className={`${cardClass} px-[20px] pb-[10px] pt-[20px]`}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="m-0 text-[17px] font-semibold leading-[22px] text-[#d9d9d9]">Support & Help</h2>
+          <p className="m-0 mt-[2px] text-[11px] text-[#6a6a6a]">Last updated: {formatDate(support.updatedAt)}</p>
+        </div>
+        <button type="button" onClick={startEdit} className={primaryBtn}>
+          <FiEdit2 size={13} />
+          Edit
+        </button>
+      </div>
+      <Toast text={toast} />
+      <div className="mt-[8px]">
+        <Info label="Support email">{support.email || "—"}</Info>
+        <Info label="Support phone" border={false}>{support.phoneNumber || "—"}</Info>
+      </div>
+    </div>
+  );
+};
+
+// ─── Editable HTML pages (Legal = "about" in the API / Privacy / Terms) ───
+interface ContentPanelProps {
+  type: ContentType;
+  title: string;
+}
+
+const ContentPanel = ({ type, title }: ContentPanelProps) => {
+  const { data: doc, error: loadError, refetch } = useGetContentPageQuery(type);
+  const [updatePage, { isLoading: loading }] = useUpdateContentPageMutation();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const { toast, show } = useToast();
+  const html = useMemo(() => sanitizeHtml(doc?.content ?? ""), [doc?.content]);
+
+  const startEdit = () => {
+    setDraft(html);
+    setError("");
+    setEditing(true);
+  };
+
+  const cancelEdit = () => setEditing(false);
+
+  const handleUpdate = async () => {
+    const content = sanitizeHtml(draft).trim();
+    if (content.length < 10 || content.length > 50000) {
+      setError("Content must be 10 to 50,000 characters, including formatting.");
+      return;
+    }
+    setError("");
+    try {
+      await updatePage({ type, content }).unwrap();
+      setEditing(false);
+      show("Updated successfully");
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  if (!doc) return <PanelStatus error={loadError} onRetry={refetch} />;
 
   // ── Edit mode ──
   if (editing) {
@@ -468,6 +619,7 @@ const ContentPanel = ({ docKey, title }: ContentPanelProps) => {
         </div>
 
         <RichTextEditor value={draft} onChange={setDraft} height={300} />
+        <ErrorText>{error}</ErrorText>
 
         <div className="mt-[14px] flex justify-end">
           <button type="button" onClick={handleUpdate} disabled={loading} className={primaryBtn}>
@@ -484,7 +636,7 @@ const ContentPanel = ({ docKey, title }: ContentPanelProps) => {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="m-0 text-[17px] font-semibold leading-[22px] text-[#d9d9d9]">{title}</h2>
-          <p className="m-0 mt-[2px] text-[11px] text-[#6a6a6a]">Last updated: {doc.updatedAt}</p>
+          <p className="m-0 mt-[2px] text-[11px] text-[#6a6a6a]">Last updated: {formatDate(doc.updatedAt)}</p>
         </div>
         <button type="button" onClick={startEdit} className={primaryBtn}>
           <FiEdit2 size={13} />
@@ -492,18 +644,21 @@ const ContentPanel = ({ docKey, title }: ContentPanelProps) => {
         </button>
       </div>
 
-      {toast && <p className="m-0 mt-[10px] text-[12px] font-medium text-[#d6a06f]">{toast}</p>}
+      <Toast text={toast} />
 
-      <div className="settings-prose mt-[14px]" dangerouslySetInnerHTML={{ __html: doc.content }} />
+      {html ? (
+        <div className="settings-prose mt-[14px]" dangerouslySetInnerHTML={{ __html: html }} />
+      ) : (
+        <p className="m-0 mt-[14px] text-[12px] text-[#6a6a6a]">No content yet. Click Edit to add it.</p>
+      )}
     </div>
   );
 };
 
 // ═══════════════════════════ Page ═══════════════════════════
 const Page = () => {
-  const router = useRouter();
+  const logout = useLogout();
   const [tab, setTab] = useState<Tab>("profile");
-  const [profile, setProfile] = useState<ProfileData>(initialProfile);
   const [showLogout, setShowLogout] = useState(false);
 
   // Esc closes the logout modal
@@ -515,15 +670,8 @@ const Page = () => {
   }, [showLogout]);
 
   const handleLogout = () => {
-    // disconnectSocket();
-    localStorage.removeItem("token");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("refreshToken");
-    sessionStorage.removeItem("user");
     setShowLogout(false);
-    router.push("/");
+    void logout();
   };
 
   return (
@@ -586,12 +734,12 @@ const Page = () => {
 
         {/* ── Right content ── */}
         <section className="min-w-0">
-          {tab === "profile" && <ProfilePanel profile={profile} setProfile={setProfile} />}
+          {tab === "profile" && <ProfilePanel />}
           {tab === "password" && <PasswordPanel />}
-          {tab === "support" && <ContentPanel docKey="support" title="Support & Help" />}
-          {tab === "legal" && <ContentPanel docKey="legal" title="Legal & Information" />}
-          {tab === "privacy" && <ContentPanel docKey="privacy" title="Privacy Policy" />}
-          {tab === "terms" && <ContentPanel docKey="terms" title="Terms & Conditions" />}
+          {tab === "support" && <SupportPanel />}
+          {tab === "legal" && <ContentPanel key="about" type="about" title="Legal & Information" />}
+          {tab === "privacy" && <ContentPanel key="privacy" type="privacy" title="Privacy Policy" />}
+          {tab === "terms" && <ContentPanel key="terms" type="terms" title="Terms & Conditions" />}
         </section>
       </div>
 
